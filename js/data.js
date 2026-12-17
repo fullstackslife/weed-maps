@@ -31,7 +31,7 @@ export const SHOPS = [
     services: ["pickup", "delivery"],
     hours: { Sun: [m(10), m(20)], Mon: weekday, Tue: weekday, Wed: weekday, Thu: weekday, Fri: weekday, Sat: weekday },
     deal: "Eighths of High Country are $32 before noon.",
-    blurb: "A short menu and a long counter. Flower is weighed while you wait, and the list does not pretend to have everything.",
+    blurb: "They weigh flower at the counter.",
     menu: [
       { cat: "Flower", items: [
         { name: "High Country", note: "Hybrid · 24%", price: 45 },
@@ -63,7 +63,7 @@ export const SHOPS = [
     services: ["pickup"],
     hours: { Sun: [m(11), m(19)], Mon: day, Tue: day, Wed: day, Thu: day, Fri: day, Sat: day },
     deal: null,
-    blurb: "A quiet room off 13th. The edible case is the point, and the staff will tell you when a batch tastes harsh.",
+    blurb: "The edible case is the reason to stop.",
     menu: [
       { cat: "Edibles", items: [
         { name: "Lantern drops", note: "30 × 10 mg · citrus", price: 36 },
@@ -95,7 +95,7 @@ export const SHOPS = [
     services: ["pickup", "delivery"],
     hours: { Sun: weekday, Mon: [m(8), m(22)], Tue: [m(8), m(22)], Wed: [m(8), m(22)], Thu: [m(8), m(22)], Fri: [m(8), m(22)], Sat: weekday },
     deal: "Delivery is free over $75 inside Denver.",
-    blurb: "The downtown shop that still keeps small-batch flower next to the house jars. Useful before a show, not built like a gift shop.",
+    blurb: "Downtown. Small-batch jars next to the house stuff.",
     menu: [
       { cat: "Flower", items: [
         { name: "Union", note: "Hybrid · 23%", price: 48 },
@@ -129,7 +129,7 @@ export const SHOPS = [
     services: ["pickup"],
     hours: { Sun: afternoon, Mon: null, Tue: afternoon, Wed: afternoon, Thu: afternoon, Fri: afternoon, Sat: afternoon },
     deal: "Concentrates are 15% off on Thursdays.",
-    blurb: "A tiny Highland counter. If a jar is empty they say so, and the concentrate case is the reason to walk over.",
+    blurb: "Closed Mondays. Go for the concentrates.",
     menu: [
       { cat: "Concentrates", items: [
         { name: "Cold cure", note: "1 g · hybrid", price: 48 },
@@ -160,7 +160,7 @@ export const SHOPS = [
     services: ["pickup"],
     hours: { Sun: null, Mon: early, Tue: early, Wed: early, Thu: early, Fri: early, Sat: early },
     deal: null,
-    blurb: "Closes early on purpose. People cross town for the concentrate case, then leave.",
+    blurb: "Closes at 7. The concentrate case is the trip.",
     menu: [
       { cat: "Concentrates", items: [
         { name: "Budder", note: "1 g", price: 42 },
@@ -191,7 +191,7 @@ export const SHOPS = [
     services: ["pickup", "delivery"],
     hours: { Sun: late, Mon: late, Tue: late, Wed: late, Thu: late, Fri: late, Sat: late },
     deal: "Pre-rolls are $5 after 8 PM.",
-    blurb: "Bright, late, and built for people who already know the product. The line moves.",
+    blurb: "Open late. The line moves.",
     menu: [
       { cat: "Pre-rolls", items: [
         { name: "House single", note: "1 g", price: 8 },
@@ -225,7 +225,7 @@ export const SHOPS = [
     services: ["pickup", "delivery"],
     hours: { Sun: [m(11), m(18)], Mon: day, Tue: day, Wed: day, Thu: day, Fri: [m(10), m(22)], Sat: [m(10), m(22)] },
     deal: null,
-    blurb: "A Broadway counter whose flower list changes faster than the paint on the window.",
+    blurb: "Broadway. The flower list changes a lot.",
     menu: [
       { cat: "Flower", items: [
         { name: "Juniper", note: "Hybrid · 23%", price: 44 },
@@ -256,7 +256,7 @@ export const SHOPS = [
     services: ["pickup"],
     hours: { Sun: afternoon, Mon: null, Tue: null, Wed: afternoon, Thu: afternoon, Fri: afternoon, Sat: afternoon },
     deal: "First visit: $10 off any edible.",
-    blurb: "Neighborhood pace. The vape wall is short and the flower wall is not.",
+    blurb: "Tennyson. More flower than vapes.",
     menu: [
       { cat: "Flower", items: [
         { name: "Tennyson", note: "Hybrid · 21%", price: 40 },
@@ -287,7 +287,7 @@ export const SHOPS = [
     services: ["pickup"],
     hours: { Sun: [m(10), m(18)], Mon: [m(10), m(18)], Tue: null, Wed: null, Thu: [m(10), m(18)], Fri: [m(10), m(18)], Sat: [m(10), m(18)] },
     deal: null,
-    blurb: "Open four weekdays and the weekend, daylight only. The outdoor-grown jars are why the hours are short.",
+    blurb: "Daylight hours. Outdoor-grown jars.",
     menu: [
       { cat: "Flower", items: [
         { name: "Madison Outdoor", note: "Hybrid · 18%", price: 36 },
@@ -315,7 +315,7 @@ export const SHOPS = [
     services: ["pickup", "delivery"],
     hours: { Sun: overnight, Mon: overnight, Tue: overnight, Wed: overnight, Thu: overnight, Fri: overnight, Sat: overnight },
     deal: "After midnight the case is pre-rolls and drinks only.",
-    blurb: "The shop that is still unlocked when the other counters have gone dark. The menu gets shorter, not louder.",
+    blurb: "Open past midnight. The menu gets shorter.",
     menu: [
       { cat: "Pre-rolls", items: [
         { name: "Night single", note: "1 g · indica", price: 10 },
@@ -349,7 +349,7 @@ export const SHOPS = [
     services: ["pickup", "delivery"],
     hours: { Sun: day, Mon: [m(9), m(21)], Tue: [m(9), m(21)], Wed: [m(9), m(21)], Thu: [m(9), m(21)], Fri: [m(9), m(21)], Sat: day },
     deal: null,
-    blurb: "A Wash Park stop with prices that match the board. Labels say the grower, the weight, and nothing extra.",
+    blurb: "The price on the board is the price at the register.",
     menu: [
       { cat: "Flower", items: [
         { name: "Louisiana", note: "Hybrid · 22%", price: 42 },
@@ -382,7 +382,7 @@ export const SHOPS = [
     services: ["pickup"],
     hours: { Sun: [m(10), m(20)], Mon: [m(9), m(20)], Tue: [m(9), m(20)], Wed: [m(9), m(20)], Thu: [m(9), m(20)], Fri: [m(9), m(20)], Sat: [m(10), m(20)] },
     deal: "Medical patients: 20% off flower.",
-    blurb: "Medical only. No appointment, and the menu is written in plain language with the dose on the tin.",
+    blurb: "Medical only. No appointment.",
     menu: [
       { cat: "Flower", items: [
         { name: "Sheridan", note: "Hybrid · 16%", price: 32 },

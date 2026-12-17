@@ -1,27 +1,31 @@
-# Grove
+# 710
 
-A quiet dispensary finder for Denver. Search, filter by what is open, and read a short menu without a pile of ads.
+Denver dispensary finder at [710.wtf](https://710.wtf). A list, a price, and a map.
 
-The shops, hours, prices, and reviews are sample data. Nothing on the site is a real listing or a place to order.
+Shops, hours, prices, and reviews are sample data. This is not a retailer.
 
-## Hosting
+## Pages
 
-This repo is a static site. GitHub Pages serves it from the `main` branch.
+GitHub Pages serves `main`. The custom domain is `710.wtf`.
 
-https://fullstackslife.github.io/weed-maps/
+At the DNS host, point the apex at GitHub (DNS only, not proxied):
 
-## Run locally
+```
+A     710.wtf    185.199.108.153
+A     710.wtf    185.199.109.153
+A     710.wtf    185.199.110.153
+A     710.wtf    185.199.111.153
+CNAME www        fullstackslife.github.io
+```
+
+## Local
 
 ```bash
 python -m http.server 4173
 ```
 
-Open http://localhost:4173. The age check is stored for the browser tab session.
+## Data
 
-## Swap the city
+`js/data.js` holds the city and the shops. Hours are minutes from midnight in `America/Denver`. A close time earlier than the open time means the shop stays open past midnight.
 
-`js/data.js` holds `CITY` and `SHOPS`. Hours are minutes from midnight in `America/Denver`. A closing time earlier than the opening time means the shop stays open past midnight.
-
-## Credits
-
-Map tiles by CARTO, data by OpenStreetMap. Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular).
+Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). The map is drawn in the page. Nothing here calls an outside service.
