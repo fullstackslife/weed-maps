@@ -16,6 +16,8 @@ const state = {
   originLabel: CITY.label,
   located: false,
   refit: true,
+  hover: "",
+  mapMoved: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +43,21 @@ const categories = {
   concentrates: "Concentrates",
   "pre-rolls": "Pre-rolls",
 };
+
+const STAPLES = [
+  ["eighth", "Eighths"],
+  ["gummies", "Gummies"],
+  ["rosin", "Rosin"],
+  ["cart", "Carts"],
+  ["pre-roll", "Pre-rolls"],
+];
+
+const params = new URLSearchParams(location.search);
+state.query = params.get("q") || "";
+if (["nearest", "price", "rating", "name"].includes(params.get("sort"))) state.sort = params.get("sort");
+for (const key of (params.get("f") || "").split(",")) {
+  if (chips.some(([id]) => id === key)) state.filters.add(key);
+}
 
 function localNow(date = new Date()) {
   const parts = Object.fromEntries(
@@ -180,18 +197,22 @@ function visibleShops() {
   return list;
 }
 
+function wantedCategories() {
+  return Object.entries(categories).filter(([key]) => state.filters.has(key)).map(([, label]) => label);
+}
+
 function priceHits() {
   const query = state.query.trim().toLowerCase();
-  if (query.length < 2) return [];
+  const wanted = wantedCategories();
+  if (query.length < 2 && !wanted.length) return [];
   const hits = [];
   for (const shop of SHOPS) {
     if (!chipMatch(shop)) continue;
-    const wanted = Object.entries(categories).filter(([key]) => state.filters.has(key)).map(([, label]) => label);
     for (const group of shop.menu) {
       if (wanted.length && !wanted.includes(group.cat)) continue;
       for (const item of group.items) {
         const blob = `${item.name} ${item.note} ${group.cat}`.toLowerCase();
-        if (!blob.includes(query)) continue;
+        if (query.length >= 2 && !blob.includes(query)) continue;
         hits.push({ shop, item, cat: group.cat });
       }
     }
@@ -202,7 +223,65 @@ function priceHits() {
 
 function activePane(hits) {
   if (!hits.length || state.pane === "shops") return "shops";
-  return "prices";
+  if (state.pane === "prices") return "prices";
+  return state.query.trim().length >= 2 ? "prices" : "shops";
+}
+
+function dealNote(shop, cat) {
+  if (!shop.deal) return "";
+  const deal = shop.deal.toLowerCase();
+  const query = state.query.trim().toLowerCase();
+  if (query.length >= 4 && deal.includes(query)) return shop.deal;
+  const stem = cat ? cat.toLowerCase().replace(/s$/, "") : "";
+  if (stem.length >= 4 && deal.includes(stem)) return shop.deal;
+  return "";
+}
+
+function stapleFloor(term) {
+  let best = null;
+  const query = term.toLowerCase();
+  for (const shop of SHOPS) {
+    if (!chipMatch(shop)) continue;
+    for (const group of shop.menu) {
+      for (const item of group.items) {
+        const blob = `${item.name} ${item.note} ${group.cat}`.toLowerCase();
+        if (!blob.includes(query)) continue;
+        const nearer = best && item.price === best.price && miles(state.origin, shop) < miles(state.origin, best.shop);
+        if (!best || item.price < best.price || nearer) best = { price: item.price, shop };
+      }
+    }
+  }
+  return best;
+}
+
+function writeUrl() {
+  const url = new URL(location.href);
+  const query = state.query.trim();
+  if (query) url.searchParams.set("q", query);
+  else url.searchParams.delete("q");
+  if (state.filters.size) url.searchParams.set("f", [...state.filters].join(","));
+  else url.searchParams.delete("f");
+  if (state.sort !== "nearest") url.searchParams.set("sort", state.sort);
+  else url.searchParams.delete("sort");
+  history.replaceState({ id: state.selected }, "", url);
+}
+
+function renderCompare() {
+  const node = $("compare");
+  const show = !state.query.trim() && state.filters.size === 0 && activePane(priceHits()) === "shops";
+  if (!show) {
+    node.hidden = true;
+    node.innerHTML = "";
+    return;
+  }
+  const buttons = STAPLES.map(([term, label]) => {
+    const best = stapleFloor(term);
+    if (!best) return "";
+    const title = `Lowest at ${best.shop.name}`;
+    return `<button type="button" data-staple="${term}" title="${escapeHtml(title)}">${label} <span>from ${money(best.price)}</span></button>`;
+  }).join("");
+  node.hidden = !buttons;
+  node.innerHTML = buttons ? `<span class="compare-label">Compare</span>${buttons}` : "";
 }
 
 function rangeLine(shop) {
@@ -243,15 +322,17 @@ function renderPrices(hits) {
   $("count").textContent = `${hits.length} price${hits.length === 1 ? "" : "s"}`;
   $("origin").textContent = `Cheapest is ${money(best.item.price)} at ${best.shop.name} · ${shops} shop${shops === 1 ? "" : "s"} · ${place}`;
   const now = localNow();
-  $("cards").innerHTML = hits.map((hit) => {
+  $("cards").innerHTML = hits.map((hit, index) => {
     const shopStatus = status(hit.shop, now);
+    const note = dealNote(hit.shop, hit.cat);
     return `
       <li>
-        <button class="hit" type="button" data-id="${hit.shop.id}" data-cat="${escapeHtml(hit.cat)}" data-name="${escapeHtml(hit.item.name)}">
+        <button class="hit${index === 0 ? " is-lowest" : ""}" type="button" data-id="${hit.shop.id}" data-cat="${escapeHtml(hit.cat)}" data-name="${escapeHtml(hit.item.name)}">
           <span class="hit-price">${money(hit.item.price)}</span>
           <span class="hit-main">
-            <span class="hit-name">${escapeHtml(hit.item.name)} <span class="note">${escapeHtml(hit.item.note)}</span></span>
-            <span class="hit-shop">${escapeHtml(hit.shop.name)} · ${escapeHtml(hit.shop.neighborhood)} · ${formatMiles(miles(state.origin, hit.shop))} · ${shopStatus.label}</span>
+            <span class="hit-name">${escapeHtml(hit.item.name)} <span class="note">${escapeHtml(hit.item.note)}</span>${index === 0 ? `<span class="badge lowest">Lowest</span>` : ""}</span>
+            <span class="hit-shop">${escapeHtml(hit.shop.name)} · ${escapeHtml(hit.shop.neighborhood)} · ${formatMiles(miles(state.origin, hit.shop))} · <span class="${shopStatus.open ? "open" : "closed"}">${shopStatus.label}</span></span>
+            ${note ? `<span class="deal">${escapeHtml(note)}</span>` : ""}
           </span>
         </button>
       </li>`;
@@ -302,7 +383,7 @@ function renderShops(shops) {
 
 function renderPane(hits, shops) {
   const pane = activePane(hits);
-  const showSwitch = state.query.trim().length >= 2 && hits.length > 0;
+  const showSwitch = hits.length > 0 && (state.query.trim().length >= 2 || wantedCategories().length > 0);
   $("pane").innerHTML = showSwitch ? `
     <button type="button" data-pane="prices" aria-pressed="${pane === "prices"}">Prices ${hits.length}</button>
     <button type="button" data-pane="shops" aria-pressed="${pane === "shops"}">Shops ${shops.length}</button>
@@ -313,10 +394,11 @@ function renderPane(hits, shops) {
 }
 
 function hoursTable(shop) {
+  const today = localNow().day;
   return DAYS.map((day) => {
     const span = spanFor(shop, day);
     const label = span ? `${formatTime(span[0])} – ${formatTime(span[1])}` : "Closed";
-    return `<div class="menu-row"><span>${day}</span><span>${label}</span></div>`;
+    return `<div class="menu-row${day === today ? " is-today" : ""}"><span>${day}</span><span>${label}</span></div>`;
   }).join("");
 }
 
@@ -328,7 +410,8 @@ function renderDetail() {
   panel.setAttribute("aria-hidden", String(!showing));
   if (!showing) {
     panel.innerHTML = "";
-    document.title = "710 — North Adams shops";
+    const query = state.query.trim();
+    document.title = query ? `${query} — 710` : "710 — North Adams shops";
     return;
   }
   const shopStatus = status(shop);
@@ -388,13 +471,15 @@ function renderDetail() {
   if (state.highlight) panel.querySelector(".is-hit")?.scrollIntoView({ block: "nearest" });
 }
 
-const mapState = { map: null, markers: null, you: null };
+const mapState = { map: null, markers: null, you: null, fitting: false, fitKey: "", fitSpots: null };
 
 function ensureMap() {
   if (mapState.map || typeof L === "undefined") return mapState.map;
   const map = L.map("map", {
     zoomControl: false,
     attributionControl: true,
+    minZoom: 9,
+    scrollWheelZoom: true,
   }).setView([CITY.center.lat, CITY.center.lng], DEFAULT_ZOOM);
 
   // Open map tiles — no API key. OSM data via community tile host + required attribution.
@@ -403,36 +488,79 @@ function ensureMap() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   }).addTo(map);
 
+  map.on("zoomend", syncZoom);
+  map.on("dragstart", () => { state.mapMoved = true; });
+  map.on("zoomstart", (event) => {
+    if (event.originalEvent) state.mapMoved = true;
+  });
   mapState.map = map;
   mapState.markers = L.layerGroup().addTo(map);
+  new ResizeObserver(() => {
+    if (state.mapMoved || mapState.fitting) return;
+    fitShops(mapState.fitSpots || SHOPS);
+  }).observe(map.getContainer());
   return map;
 }
 
-function pinIcon(shop, active, price) {
+function pinIcon(shop, flags, price) {
   const label = price != null
     ? `<span class="map-price">${money(price)}</span><span class="map-name">${escapeHtml(shop.name)}</span>`
     : `<span class="map-name">${escapeHtml(shop.name)}</span>`;
+  const classes = [
+    "leaflet-div-icon",
+    "map-pin",
+    flags.active ? "is-active" : "",
+    flags.closed ? "is-closed" : "",
+    flags.hover ? "is-hover" : "",
+    flags.cheap ? "is-cheap" : "",
+  ].filter(Boolean).join(" ");
   return L.divIcon({
-    className: `map-pin${active ? " is-active" : ""}`,
+    className: classes,
     html: `<span class="mark" aria-hidden="true"></span>${label}`,
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
   });
 }
 
-function fitShops(shops) {
-  const map = ensureMap();
+function syncZoom() {
+  const map = mapState.map;
   if (!map) return;
-  const spots = shops.length ? shops : SHOPS;
-  const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
-    ? [...spots, state.origin]
-    : spots;
-  if (extra.length === 1) {
-    map.setView([extra[0].lat, extra[0].lng], DEFAULT_ZOOM);
-    return;
+  map.getContainer().classList.toggle("is-zoomed", map.getZoom() >= 13);
+}
+
+function fitShops(shops) {
+  const map = mapState.map;
+  if (!map || mapState.fitting) return false;
+  map.invalidateSize({ pan: false, animate: false });
+  const rect = map.getContainer().getBoundingClientRect();
+  const w = Math.round(rect.width);
+  const h = Math.round(rect.height);
+  if (w < 200 || h < 200) return false;
+  const list = shops?.length ? shops : SHOPS;
+  const key = `${w}x${h}:${list.map((shop) => shop.id).join(",")}:${state.located ? "1" : "0"}`;
+  if (key === mapState.fitKey) {
+    state.refit = false;
+    return true;
   }
-  const bounds = L.latLngBounds(extra.map((spot) => [spot.lat, spot.lng]));
-  map.fitBounds(bounds.pad(0.18), { animate: false, maxZoom: 14 });
+  const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
+    ? [...list, state.origin]
+    : list;
+  mapState.fitting = true;
+  try {
+    if (extra.length === 1) {
+      map.setView([extra[0].lat, extra[0].lng], DEFAULT_ZOOM, { animate: false });
+    } else {
+      const bounds = L.latLngBounds(extra.map((spot) => [spot.lat, spot.lng]));
+      map.fitBounds(bounds.pad(0.2), { animate: false, maxZoom: 14 });
+      if (h > 500 && map.getZoom() < 10) map.setView(bounds.getCenter(), 11, { animate: false });
+    }
+    mapState.fitKey = key;
+    state.refit = false;
+    syncZoom();
+    return true;
+  } finally {
+    mapState.fitting = false;
+  }
 }
 
 function renderMap(shops, hits) {
@@ -446,17 +574,33 @@ function renderMap(shops, hits) {
   }
 
   mapState.markers.clearLayers();
+  const now = localNow();
+  let cheapId = "";
+  let cheapPrice = Infinity;
+  for (const [id, price] of cheapest) {
+    if (price < cheapPrice) {
+      cheapPrice = price;
+      cheapId = id;
+    }
+  }
   for (const shop of shops) {
     const active = shop.id === state.selected;
+    const price = cheapest.get(shop.id);
     const marker = L.marker([shop.lat, shop.lng], {
-      icon: pinIcon(shop, active, cheapest.get(shop.id)),
+      icon: pinIcon(shop, {
+        active,
+        closed: !isOpen(shop, now),
+        hover: shop.id === state.hover,
+        cheap: price != null && shop.id === cheapId,
+      }, price),
       keyboard: true,
-      title: shop.name,
+      title: `${shop.name}${isOpen(shop, now) ? "" : " (closed)"}`,
       riseOnHover: true,
-      zIndexOffset: active ? 600 : 0,
+      zIndexOffset: active ? 600 : shop.id === state.hover ? 400 : 0,
     });
     marker.on("click", () => select(shop.id));
     mapState.markers.addLayer(marker);
+    marker.getElement()?.setAttribute("data-shop", shop.id);
   }
 
   if (mapState.you) {
@@ -474,11 +618,10 @@ function renderMap(shops, hits) {
     }).addTo(map);
   }
 
-  if (state.refit) {
-    fitShops(shops);
-    state.refit = false;
-  }
-  requestAnimationFrame(() => map.invalidateSize());
+  mapState.fitSpots = shops;
+  if (state.refit) state.mapMoved = false;
+  fitShops(shops);
+  syncZoom();
 }
 
 function shopsForMap(pane, hits, shops) {
@@ -494,7 +637,9 @@ function render() {
   const mapped = shopsForMap(pane, hits, shops);
   if (state.selected && pane === "shops" && !shops.some((shop) => shop.id === state.selected)) state.selected = "";
   renderDetail();
+  renderCompare();
   renderMap(mapped, pane === "prices" ? hits : []);
+  $("clear-q").hidden = !state.query;
 }
 
 function ensureVisible(shop) {
@@ -505,6 +650,7 @@ function ensureVisible(shop) {
 }
 
 function select(id, extra = {}) {
+  const previous = state.selected;
   state.selected = id || "";
   state.cat = extra.cat || "All";
   state.highlight = extra.name || "";
@@ -513,9 +659,20 @@ function select(id, extra = {}) {
   const shop = SHOPS.find((item) => item.id === state.selected);
   ensureVisible(shop);
   render();
+  if (state.selected && state.selected !== previous && !state.highlight) $("close-detail")?.focus();
+  else if (!state.selected && previous) document.querySelector(`[data-id="${CSS.escape(previous)}"]`)?.focus();
   if (state.selected && !extra.name) {
     document.querySelector(`.card[data-id="${CSS.escape(state.selected)}"]`)?.scrollIntoView({ block: "nearest" });
   }
+}
+
+function applyQuery(query) {
+  state.query = query;
+  state.pane = "auto";
+  state.refit = true;
+  $("q").value = query;
+  writeUrl();
+  render();
 }
 
 function clearSearch() {
@@ -524,6 +681,7 @@ function clearSearch() {
   state.pane = "auto";
   state.refit = true;
   $("q").value = "";
+  writeUrl();
   renderFilters();
   render();
 }
@@ -553,11 +711,22 @@ function locate() {
 }
 
 function bind() {
+  $("q").value = state.query;
   $("q").addEventListener("input", (event) => {
     state.query = event.target.value;
     state.pane = "auto";
     state.refit = true;
+    writeUrl();
     render();
+  });
+  $("clear-q").addEventListener("click", () => {
+    applyQuery("");
+    $("q").focus();
+  });
+  $("compare").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-staple]");
+    if (!button) return;
+    applyQuery(button.dataset.staple);
   });
   $("filters").addEventListener("click", (event) => {
     const button = event.target.closest("[data-filter]");
@@ -566,12 +735,14 @@ function bind() {
     if (state.filters.has(key)) state.filters.delete(key);
     else state.filters.add(key);
     state.refit = true;
+    writeUrl();
     renderFilters();
     render();
   });
   $("filters").addEventListener("change", (event) => {
     if (event.target.id !== "sort") return;
     state.sort = event.target.value;
+    writeUrl();
     render();
   });
   $("pane").addEventListener("click", (event) => {
@@ -580,6 +751,19 @@ function bind() {
     state.pane = button.dataset.pane;
     state.refit = true;
     render();
+  });
+  $("cards").addEventListener("pointerover", (event) => {
+    const row = event.target.closest("[data-id]");
+    const id = row?.dataset.id || "";
+    if (id === state.hover) return;
+    state.hover = id;
+    document.querySelectorAll(".map-pin").forEach((pin) => {
+      pin.classList.toggle("is-hover", pin.dataset.shop === id);
+    });
+  });
+  $("cards").addEventListener("pointerleave", () => {
+    state.hover = "";
+    document.querySelectorAll(".map-pin.is-hover").forEach((pin) => pin.classList.remove("is-hover"));
   });
   $("cards").addEventListener("click", (event) => {
     if (event.target.closest("#clear")) {
@@ -639,8 +823,24 @@ function bind() {
     state.highlight = "";
     render();
   });
-  $("zoom-in").addEventListener("click", () => mapState.map?.zoomIn());
-  $("zoom-out").addEventListener("click", () => mapState.map?.zoomOut());
+  $("zoom-in").addEventListener("click", () => {
+    state.mapMoved = true;
+    mapState.map?.zoomIn();
+  });
+  $("zoom-out").addEventListener("click", () => {
+    state.mapMoved = true;
+    mapState.map?.zoomOut();
+  });
+  $("zoom-fit").addEventListener("click", () => {
+    state.mapMoved = false;
+    state.refit = true;
+    mapState.fitKey = "";
+    const hits = priceHits();
+    const pane = activePane(hits);
+    const shops = shopsForMap(pane, hits, visibleShops());
+    mapState.fitSpots = shops;
+    fitShops(shops);
+  });
   window.addEventListener("resize", () => mapState.map?.invalidateSize());
 }
 
@@ -648,11 +848,10 @@ function setMapView(on) {
   document.body.classList.toggle("view-map", on);
   $("view-toggle").textContent = on ? "List" : "Map";
   if (on) requestAnimationFrame(() => {
-    ensureMap();
-    mapState.map?.invalidateSize();
+    const map = ensureMap();
+    map?.invalidateSize();
     const hits = priceHits();
     const pane = activePane(hits);
-    state.refit = true;
     renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
   });
 }
