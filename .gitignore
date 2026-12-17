@@ -2,4 +2,5 @@ streamline-assets.zip
 icons-raw/
 osm-*.json
 __pycache__/
+tools/.menu-cache.json
 tools/tiger/

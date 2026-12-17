@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>710 — North Adams &amp; Berkshires shops</title>
-  <meta name="description" content="Compare dispensary shelf prices around ZIP 01247 on one map. Sample listings — not a retailer.">
+  <title>710 — shops within 50 miles of 01247</title>
+  <meta name="description" content="Compare dispensary shelf prices within 50 miles of ZIP 01247. Prices come from each shop's published menu. Not a retailer.">
   <meta name="theme-color" content="#152019">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,12 +22,12 @@
     <div class="gate-card" id="gate-card">
       <p class="gate-kicker">21+ · Massachusetts</p>
       <h1>710</h1>
-      <p class="gate-lead">Shop finder for <strong>ZIP 01247</strong> and the northern Berkshires — prices, hours, and a map in one place.</p>
+      <p class="gate-lead">Shop finder for <strong>ZIP 01247</strong> and the licensed shops within 50 miles — prices, hours, and a map in one place.</p>
       <div class="gate-actions">
         <button class="gate-yes" id="gate-yes" type="button">Enter</button>
         <button class="gate-no" id="gate-no" type="button">Leave</button>
       </div>
-      <p class="fine">Sample listings only. Confirm licenses with the Massachusetts Cannabis Control Commission before you buy.</p>
+      <p class="fine">Shelf prices come from each shop's published menu. Massachusetts licenses are matched to the Cannabis Control Commission when the address agrees. This is not a store.</p>
     </div>
   </div>
 
@@ -47,7 +47,7 @@
       <span class="city-tag" title="North Adams, Massachusetts">01247</span>
       <button class="locate" id="locate" type="button"><span class="icon icon-target" aria-hidden="true"></span> Near me</button>
     </header>
-    <p class="trust" role="note"><span class="trust-badge">Sample data</span> Menus and prices are illustrative. This site is not a store and does not take orders.</p>
+    <p class="trust" role="note"><span class="trust-badge">Published menus</span> <span id="read-at"></span> Within 50 miles of ZIP 01247. Tax is added at the shop. This site is not a store and does not take orders.</p>
     <div class="filters" id="filters" aria-label="Filters"></div>
     <div class="stage">
       <div class="list-col">
@@ -61,12 +61,12 @@
           </div>
           <div class="compare" id="compare" hidden role="group" aria-label="Compare prices"></div>
           <ul class="cards" id="cards"></ul>
-          <p class="sample">Sample shops, menus, and prices. Not a place to order.</p>
+          <p class="sample">Shops within 50 miles of 01247. Massachusetts licenses are shown when the address matches an active Cannabis Control Commission record. Not a place to order.</p>
         </section>
         <aside class="detail" id="detail" aria-hidden="true" aria-label="Shop details"></aside>
       </div>
       <section class="map-wrap" aria-label="Map">
-        <div id="map" role="application" aria-label="OpenStreetMap of shops near ZIP 01247"></div>
+        <div id="map" role="application" aria-label="OpenStreetMap of shops within 50 miles of ZIP 01247"></div>
         <div class="map-legend" aria-hidden="true">
           <span><i class="dot you"></i> You</span>
           <span><i class="dot shop"></i> Open</span>
