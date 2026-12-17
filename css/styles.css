@@ -537,7 +537,8 @@ button { cursor: pointer; }
 .leaflet-control-attribution a { color: var(--ink); }
 
 .map-pin.leaflet-div-icon {
-  position: relative;
+  /* Leaflet places pins via translate3d; relative would stack them in flow */
+  position: absolute;
   display: grid;
   place-items: center;
   background: transparent;
