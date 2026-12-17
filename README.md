@@ -1,6 +1,6 @@
 # 710
 
-Northern Berkshires dispensary finder at [710.wtf](https://710.wtf). Compare shelf prices around **ZIP 01247** (North Adams, MA) on one self-drawn map — no tile servers.
+Northern Berkshires dispensary finder at [710.wtf](https://710.wtf). Compare shelf prices around **ZIP 01247** (North Adams, MA) on an [OpenStreetMap](https://www.openstreetmap.org/copyright) basemap.
 
 Shops, hours, prices, and reviews are **sample data**. This is not a retailer. Verify licenses with the [Massachusetts Cannabis Control Commission](https://www.mass.gov/orgs/cannabis-control-commission) before you visit.
 
@@ -29,19 +29,7 @@ Open `http://localhost:4173`, pass the age gate, and search for products (e.g. `
 ## Data & map
 
 - `js/data.js` — city anchor (01247 / `America/New_York`) and sample shops.
-- `js/region.js` — simplified Berkshire County streets, parks, and water from US Census TIGER/Line, baked offline.
+- Map: [Leaflet](https://leafletjs.com/) + OpenStreetMap raster tiles (`tile.openstreetmap.de`). **No map API key** — only the usual OSM attribution on the map. For heavy traffic, follow the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/) or point Leaflet at another open tile host.
 - Hours in shop records are minutes from midnight in `America/New_York`. A close time earlier than open means the shop stays open past midnight.
 
-### Rebuild the basemap
-
-```bash
-python3 tools/build_tiger.py
-```
-
-Optional Overpass fallback (requires network):
-
-```bash
-python3 tools/build_map.py
-```
-
-Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). The site does not call third-party map or menu APIs at runtime.
+Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). Optional offline geometry bakers remain under `tools/` (not used by the site).

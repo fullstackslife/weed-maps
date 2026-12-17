@@ -1,5 +1,5 @@
 streamline-assets.zip
 icons-raw/
-osm-denver.json
+osm-*.json
 __pycache__/
 tools/tiger/

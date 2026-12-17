@@ -447,47 +447,50 @@ button { cursor: pointer; }
   background: var(--map);
 }
 
-#basemap, #map {
+#map {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
+  z-index: 0;
+  background: var(--map);
 }
 
-#basemap { pointer-events: none; }
+.leaflet-container {
+  font: inherit;
+  background: var(--map);
+}
 
-#map {
+.leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(246, 241, 230, 0.88);
+  color: var(--muted);
+}
+
+.leaflet-control-attribution a { color: var(--ink); }
+
+.map-pin.leaflet-div-icon {
+  position: relative;
   background: transparent;
-  touch-action: none;
-  cursor: grab;
+  border: 0;
+  cursor: pointer;
 }
 
-#map:active { cursor: grabbing; }
-
-.park { fill: #b8c9a8; stroke: none; }
-.lake { fill: #a8bcc8; stroke: none; }
-.river { fill: none; stroke: #9eb5c4; stroke-width: 0.00115; stroke-linecap: round; stroke-linejoin: round; }
-.road-e { fill: none; stroke: #f7f4ee; stroke-width: 0.00034; stroke-linecap: round; stroke-linejoin: round; }
-.road-d { fill: none; stroke: #fff; stroke-width: 0.00042; stroke-linecap: round; stroke-linejoin: round; }
-.road-c { fill: none; stroke: #fff; stroke-width: 0.00055; stroke-linecap: round; stroke-linejoin: round; }
-.road-b { fill: none; stroke: #fff; stroke-width: 0.00072; stroke-linecap: round; stroke-linejoin: round; }
-.road-a { fill: none; stroke: #fffdf8; stroke-width: 0.00115; stroke-linecap: round; stroke-linejoin: round; }
-.case-c { fill: none; stroke: #d9d3c7; stroke-width: 0.00075; stroke-linecap: round; stroke-linejoin: round; }
-.case-b { fill: none; stroke: #d2ccc0; stroke-width: 0.001; stroke-linecap: round; stroke-linejoin: round; }
-.case-a { fill: none; stroke: #c9b89a; stroke-width: 0.0016; stroke-linecap: round; stroke-linejoin: round; }
-
-.map-place {
-  font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: 650;
-  fill: #8a8478;
-  pointer-events: none;
+.map-pin .mark {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
-.map-pin { cursor: pointer; }
-.map-pin .mark { fill: #1c1c1a; stroke: #fff; stroke-width: 2; }
-.map-pin.is-active .mark { fill: var(--honey); stroke: var(--ink); }
+.map-pin.is-active .mark {
+  background: var(--honey);
+  border-color: var(--ink);
+  transform: scale(1.15);
+}
 
 .map-legend {
   position: absolute;
@@ -503,7 +506,8 @@ button { cursor: pointer; }
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
-  z-index: 2;
+  z-index: 450;
+  pointer-events: none;
 }
 
 .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -519,17 +523,25 @@ button { cursor: pointer; }
 .dot.you { background: #2f6fed; }
 .dot.shop { background: var(--ink); }
 .dot.deal { background: var(--honey); border-color: var(--ink); }
-.map-price, .map-name {
-  font-family: "Segoe UI", system-ui, sans-serif;
+
+.map-price,
+.map-name {
+  position: absolute;
+  left: 18px;
+  white-space: nowrap;
+  font-family: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
   font-size: 12px;
-  font-weight: 750;
-  fill: #1c1c1a;
+  font-weight: 700;
+  color: var(--ink);
   pointer-events: none;
+  text-shadow: 0 0 4px #f6f1e6, 0 1px 0 #f6f1e6;
 }
-.map-name { opacity: 0; }
+
+.map-price { top: -8px; }
+.map-name { top: 8px; opacity: 0; }
 .map-pin:hover .map-name,
 .map-pin.is-active .map-name { opacity: 1; }
-.map-you { fill: #2f6fed; stroke: #fff; stroke-width: 2; }
+.map-pin:not(:has(.map-price)) .map-name { top: -2px; }
 
 .map-tools {
   position: absolute;
@@ -538,7 +550,7 @@ button { cursor: pointer; }
   display: flex;
   flex-direction: column;
   gap: 4px;
-  z-index: 2;
+  z-index: 450;
 }
 
 .map-tools button {
