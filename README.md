@@ -24,7 +24,7 @@ CNAME www        fullstackslife.github.io
 python -m http.server 4173
 ```
 
-Open `http://localhost:4173`, pass the age gate, and search for products (e.g. `gummies`) to switch between **Prices** and **Shops** panes.
+Open `http://localhost:4173`, pass the age gate, and use a compare chip or search (e.g. `gummies`) to switch between **Prices** and **Shops**. A comparison can be shared as `?q=gummies`.
 
 ## Data & map
 

@@ -39,6 +39,9 @@
       <form class="search" role="search" onsubmit="return false">
         <span class="icon icon-search" aria-hidden="true"></span>
         <input id="q" type="search" placeholder="Search — rosin, gummies, eighths near 01247" autocomplete="off" aria-label="Search shops and products">
+        <button class="search-clear" id="clear-q" type="button" hidden aria-label="Clear search">
+          <span class="icon icon-close" aria-hidden="true"></span>
+        </button>
         <kbd class="search-hint" aria-hidden="true">/</kbd>
       </form>
       <span class="city-tag" title="North Adams, Massachusetts">01247</span>
@@ -51,11 +54,12 @@
         <section class="list" id="list" aria-label="Shops">
           <div class="list-head">
             <div>
-              <p class="count" id="count">Shops</p>
+              <p class="count" id="count" aria-live="polite">Shops</p>
               <p class="origin" id="origin"></p>
             </div>
             <div class="pane-switch" id="pane"></div>
           </div>
+          <div class="compare" id="compare" hidden role="group" aria-label="Compare prices"></div>
           <ul class="cards" id="cards"></ul>
           <p class="sample">Sample shops, menus, and prices. Not a place to order.</p>
         </section>
@@ -65,12 +69,18 @@
         <div id="map" role="application" aria-label="OpenStreetMap of shops near ZIP 01247"></div>
         <div class="map-legend" aria-hidden="true">
           <span><i class="dot you"></i> You</span>
-          <span><i class="dot shop"></i> Shop</span>
+          <span><i class="dot shop"></i> Open</span>
+          <span><i class="dot closed"></i> Closed</span>
           <span><i class="dot deal"></i> Selected</span>
         </div>
         <div class="map-tools">
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="zoom-fit" aria-label="Show all shops" title="Show all shops">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
       </section>
     </div>
