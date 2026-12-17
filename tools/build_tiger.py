@@ -1,4 +1,4 @@
-"""Bake Denver streets, water, and parks from Census TIGER/Line. Not used at runtime."""
+"""Bake Berkshires streets, water, and parks from Census TIGER/Line. Not used at runtime."""
 import json
 import struct
 import urllib.request
@@ -7,19 +7,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(__file__).resolve().parent / "tiger"
-OUT = ROOT / "js" / "denver.js"
-# West, south, east, north. Central Denver, where the sample shops are.
-BOX = (-105.10, 39.64, -104.88, 39.84)
+OUT = ROOT / "js" / "region.js"
+# West, south, east, north — North Adams (01247) and nearby sample shops.
+BOX = (-73.28, 42.52, -72.98, 42.78)
+COUNTY = "25003"  # Berkshire County, MA
+STATE_AREALM = "25"
 YEARS = ("2025", "2024", "2023")
 
 
 def fetch(kind, name):
     CACHE.mkdir(exist_ok=True)
-    dest = CACHE / f"{name}.zip"
+    dest = CACHE / f"{COUNTY}_{name}.zip"
     if dest.exists() and dest.stat().st_size > 1000:
         return dest
     for year in YEARS:
-        url = f"https://www2.census.gov/geo/tiger/TIGER{year}/{kind}/tl_{year}_08031_{name}.zip"
+        url = f"https://www2.census.gov/geo/tiger/TIGER{year}/{kind}/tl_{year}_{COUNTY}_{name}.zip"
         try:
             print("get", url)
             req = urllib.request.Request(url, headers={"User-Agent": "710-map-build/1.0"})
@@ -40,7 +42,7 @@ def read_shp(data):
         _, length = struct.unpack_from(">2i", data, pos)
         pos += 8
         nbytes = length * 2
-        content = data[pos:pos + nbytes]
+        content = data[pos : pos + nbytes]
         pos += nbytes
         if len(content) < 4:
             shapes.append([])
@@ -57,7 +59,7 @@ def read_shp(data):
             for i in range(npoints)
         ]
         parts.append(npoints)
-        shapes.append([coords[parts[i]:parts[i + 1]] for i in range(nparts)])
+        shapes.append([coords[parts[i] : parts[i + 1]] for i in range(nparts)])
     return shapes
 
 
@@ -66,13 +68,13 @@ def read_dbf(data):
     fields = []
     pos = 32
     while pos < hlen - 1 and data[pos] != 0x0D:
-        name = data[pos:pos + 11].split(b"\x00", 1)[0].decode("ascii", "ignore")
+        name = data[pos : pos + 11].split(b"\x00", 1)[0].decode("ascii", "ignore")
         fields.append((name, data[pos + 16]))
         pos += 32
     rows = []
     pos = hlen
     for _ in range(nrec):
-        rec = data[pos:pos + rlen]
+        rec = data[pos : pos + rlen]
         pos += rlen
         if not rec or rec[:1] == b"*":
             rows.append({})
@@ -80,7 +82,7 @@ def read_dbf(data):
         vals = {}
         off = 1
         for name, flen in fields:
-            vals[name] = rec[off:off + flen].decode("latin1", "ignore").strip()
+            vals[name] = rec[off : off + flen].decode("latin1", "ignore").strip()
             off += flen
         rows.append(vals)
     return rows
@@ -155,14 +157,21 @@ ROAD = {"S1100": "a", "S1630": "a", "S1200": "b", "S1400": "e"}
 def main():
     road_shapes, road_rows = load(fetch("ROADS", "roads"))
     water_shapes, _water_rows = load(fetch("AREAWATER", "areawater"))
-    park_zip = CACHE / "arealm.zip"
+    park_zip = CACHE / f"{STATE_AREALM}_arealm.zip"
     if not park_zip.exists() or park_zip.stat().st_size < 1000:
-        park_url = "https://www2.census.gov/geo/tiger/TIGER2025/AREALM/tl_2025_08_arealm.zip"
-        print("get", park_url)
-        req = urllib.request.Request(park_url, headers={"User-Agent": "710-map-build/1.0"})
-        with urllib.request.urlopen(req, timeout=120) as res:
-            park_zip.write_bytes(res.read())
-        print("saved", park_zip, park_zip.stat().st_size)
+        for year in YEARS:
+            park_url = f"https://www2.census.gov/geo/tiger/TIGER{year}/AREALM/tl_{year}_{STATE_AREALM}_arealm.zip"
+            try:
+                print("get", park_url)
+                req = urllib.request.Request(park_url, headers={"User-Agent": "710-map-build/1.0"})
+                with urllib.request.urlopen(req, timeout=120) as res:
+                    park_zip.write_bytes(res.read())
+                print("saved", park_zip, park_zip.stat().st_size)
+                break
+            except Exception as exc:
+                print(park_url, type(exc).__name__, exc)
+        else:
+            raise SystemExit("could not download MA arealm")
     park_shapes, park_rows = load(park_zip)
     geo = {key: [] for key in ("a", "b", "c", "d", "e", "river", "lake", "park")}
     for shape, row in zip(road_shapes, road_rows):
@@ -194,7 +203,7 @@ def main():
                 geo["park"].append(pack(pts, 4))
     counts = {key: len(value) for key, value in geo.items()}
     print("counts", counts)
-    body = "/* Denver streets, water, and parks. Simplified from US Census TIGER/Line. */\n"
+    body = "/* Berkshires (01247 area) streets, water, and parks. Simplified from US Census TIGER/Line. */\n"
     body += "export const GEO = " + json.dumps(geo, separators=(",", ":")) + ";\n"
     OUT.write_text(body, encoding="utf-8")
     print("wrote", OUT, OUT.stat().st_size)

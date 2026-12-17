@@ -1,25 +1,8 @@
 import { CITY, SHOPS } from "./data.js";
-import { GEO } from "./denver.js";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const COS = Math.cos((39.74 * Math.PI) / 180);
-const WEST0 = -105.1;
-const NORTH0 = 39.84;
-
-const PLACES = [
-  ["RiNo", 39.769, -104.978],
-  ["LoDo", 39.756, -105.004],
-  ["Five Points", 39.754, -104.978],
-  ["Capitol Hill", 39.731, -104.978],
-  ["Highland", 39.764, -105.02],
-  ["Berkeley", 39.778, -105.044],
-  ["Sloan's Lake", 39.749, -105.048],
-  ["Cherry Creek", 39.718, -104.954],
-  ["Congress Park", 39.735, -104.948],
-  ["Wash Park", 39.7, -104.968],
-  ["Baker", 39.72, -104.992],
-  ["S Broadway", 39.689, -104.987],
-];
+const LOC_RADIUS_MI = 55;
+const DEFAULT_ZOOM = 12;
 
 const state = {
   query: "",
@@ -59,7 +42,7 @@ const categories = {
   "pre-rolls": "Pre-rolls",
 };
 
-function denverNow(date = new Date()) {
+function localNow(date = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: CITY.timezone,
@@ -81,7 +64,7 @@ function spanFor(shop, day) {
   return shop.hours[day] || null;
 }
 
-function isOpen(shop, now = denverNow()) {
+function isOpen(shop, now = localNow()) {
   const index = DAYS.indexOf(now.day);
   const yesterday = DAYS[(index + 6) % 7];
   const previous = spanFor(shop, yesterday);
@@ -123,7 +106,7 @@ function nextOpen(shop, now) {
   return "Hours vary";
 }
 
-function status(shop, now = denverNow()) {
+function status(shop, now = localNow()) {
   if (isOpen(shop, now)) return { open: true, label: "Open", detail: closeLabel(shop, now) };
   return { open: false, label: "Closed", detail: nextOpen(shop, now) };
 }
@@ -151,6 +134,15 @@ function escapeHtml(value) {
 
 function money(value) {
   return `$${value}`;
+}
+
+function minPrice(shop) {
+  return Math.min(...shop.menu.flatMap((group) => group.items.map((item) => item.price)));
+}
+
+function openCount(shops) {
+  const now = localNow();
+  return shops.filter((shop) => isOpen(shop, now)).length;
 }
 
 function chipMatch(shop) {
@@ -183,6 +175,7 @@ function visibleShops() {
   const origin = state.origin;
   if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
   else if (state.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (state.sort === "price") list.sort((a, b) => minPrice(a) - minPrice(b) || miles(origin, a) - miles(origin, b));
   else list.sort((a, b) => miles(origin, a) - miles(origin, b));
   return list;
 }
@@ -235,6 +228,7 @@ function renderFilters() {
     <label class="sort">Sort
       <select id="sort">
         <option value="nearest" ${state.sort === "nearest" ? "selected" : ""}>Nearest</option>
+        <option value="price" ${state.sort === "price" ? "selected" : ""}>Lowest shelf</option>
         <option value="rating" ${state.sort === "rating" ? "selected" : ""}>Top rated</option>
         <option value="name" ${state.sort === "name" ? "selected" : ""}>Name</option>
       </select>
@@ -248,7 +242,7 @@ function renderPrices(hits) {
   const place = state.located ? "from you" : `from ${state.originLabel}`;
   $("count").textContent = `${hits.length} price${hits.length === 1 ? "" : "s"}`;
   $("origin").textContent = `Cheapest is ${money(best.item.price)} at ${best.shop.name} · ${shops} shop${shops === 1 ? "" : "s"} · ${place}`;
-  const now = denverNow();
+  const now = localNow();
   $("cards").innerHTML = hits.map((hit) => {
     const shopStatus = status(hit.shop, now);
     return `
@@ -266,8 +260,9 @@ function renderPrices(hits) {
 
 function renderShops(shops) {
   const place = state.located ? "from you" : `from ${state.originLabel}`;
+  const open = openCount(shops);
   $("count").textContent = `${shops.length} shop${shops.length === 1 ? "" : "s"}`;
-  $("origin").textContent = place;
+  $("origin").textContent = `${open} open now · ${place}`;
   if (!shops.length) {
     $("cards").innerHTML = `
       <li class="empty">
@@ -276,15 +271,17 @@ function renderShops(shops) {
       </li>`;
     return;
   }
-  const now = denverNow();
+  const now = localNow();
   $("cards").innerHTML = shops.map((shop) => {
     const shopStatus = status(shop, now);
     const medicalOnly = shop.types.includes("medical") && !shop.types.includes("recreational");
+    const floor = minPrice(shop);
     return `
       <li>
         <button class="card ${shop.id === state.selected ? "is-selected" : ""}" type="button" data-id="${shop.id}">
           <div class="card-top">
             <h2>${escapeHtml(shop.name)}</h2>
+            <span class="price-floor">from ${money(floor)}</span>
             <span class="miles">${formatMiles(miles(state.origin, shop))}</span>
           </div>
           <p class="meta">
@@ -331,7 +328,7 @@ function renderDetail() {
   panel.setAttribute("aria-hidden", String(!showing));
   if (!showing) {
     panel.innerHTML = "";
-    document.title = "710 — Denver shops";
+    document.title = "710 — North Adams shops";
     return;
   }
   const shopStatus = status(shop);
@@ -385,168 +382,103 @@ function renderDetail() {
         <h3>Hours</h3>
         <div class="hours">${hoursTable(shop)}</div>
       </section>
-      <p class="menu-note">Sample shelf prices. Not a place to order.</p>
+      <p class="menu-note">Sample shelf prices. Verify MA CCC license at the door. Not a place to order.</p>
     </div>
   `;
   if (state.highlight) panel.querySelector(".is-hit")?.scrollIntoView({ block: "nearest" });
 }
 
-const mapState = { frame: null, built: false };
+const mapState = { map: null, markers: null, you: null };
 
-function svgSize() {
-  const rect = $("map").getBoundingClientRect();
-  if (rect.width < 20 || rect.height < 20) return null;
-  return { w: rect.width, h: rect.height };
+function ensureMap() {
+  if (mapState.map || typeof L === "undefined") return mapState.map;
+  const map = L.map("map", {
+    zoomControl: false,
+    attributionControl: true,
+  }).setView([CITY.center.lat, CITY.center.lng], DEFAULT_ZOOM);
+
+  // Open map tiles — no API key. OSM data via community tile host + required attribution.
+  L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
+
+  mapState.map = map;
+  mapState.markers = L.layerGroup().addTo(map);
+  return map;
 }
 
-function worldXY(lat, lng) {
-  return [(lng - WEST0) * COS, NORTH0 - lat];
-}
-
-function frameFor(points, w, h) {
-  const spots = points.length ? points : [CITY.center];
-  const lats = spots.map((point) => point.lat);
-  const lngs = spots.map((point) => point.lng);
-  const midLat = (Math.max(...lats) + Math.min(...lats)) / 2;
-  const midLng = (Math.max(...lngs) + Math.min(...lngs)) / 2;
-  const cos = Math.cos((midLat * Math.PI) / 180);
-  let latSpan = Math.max(0.05, (Math.max(...lats) - Math.min(...lats)) * 1.7);
-  let lngSpan = (latSpan * (w / h)) / cos;
-  const needLng = Math.max(0.06, (Math.max(...lngs) - Math.min(...lngs)) * 1.7);
-  if (lngSpan < needLng) {
-    lngSpan = needLng;
-    latSpan = lngSpan * cos * (h / w);
-  }
-  return {
-    north: midLat + latSpan / 2,
-    south: midLat - latSpan / 2,
-    west: midLng - lngSpan / 2,
-    east: midLng + lngSpan / 2,
-  };
-}
-
-function clampFrame(frame) {
-  const midLat = (frame.north + frame.south) / 2;
-  const midLng = (frame.east + frame.west) / 2;
-  let latSpan = Math.min(0.45, Math.max(0.012, frame.north - frame.south));
-  let lngSpan = Math.min(0.6, Math.max(0.012, frame.east - frame.west));
-  return {
-    north: midLat + latSpan / 2,
-    south: midLat - latSpan / 2,
-    west: midLng - lngSpan / 2,
-    east: midLng + lngSpan / 2,
-  };
-}
-
-function zoomFrame(frame, factor, x, y) {
-  const latSpan = (frame.north - frame.south) * factor;
-  const lngSpan = (frame.east - frame.west) * factor;
-  const lat = frame.north - y * (frame.north - frame.south);
-  const lng = frame.west + x * (frame.east - frame.west);
-  return clampFrame({
-    north: lat + y * latSpan,
-    south: lat - (1 - y) * latSpan,
-    west: lng - x * lngSpan,
-    east: lng + (1 - x) * lngSpan,
+function pinIcon(shop, active, price) {
+  const label = price != null
+    ? `<span class="map-price">${money(price)}</span><span class="map-name">${escapeHtml(shop.name)}</span>`
+    : `<span class="map-name">${escapeHtml(shop.name)}</span>`;
+  return L.divIcon({
+    className: `map-pin${active ? " is-active" : ""}`,
+    html: `<span class="mark" aria-hidden="true"></span>${label}`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
   });
 }
 
-function panFrame(frame, dx, dy, w, h) {
-  const dLng = (-dx / w) * (frame.east - frame.west);
-  const dLat = (dy / h) * (frame.north - frame.south);
-  return {
-    north: frame.north + dLat,
-    south: frame.south + dLat,
-    west: frame.west + dLng,
-    east: frame.east + dLng,
-  };
-}
-
-function screenXY(lat, lng, frame, w, h) {
-  const [x, y] = worldXY(lat, lng);
-  const [x0, y0] = worldXY(frame.north, frame.west);
-  const [x1, y1] = worldXY(frame.south, frame.east);
-  return [((x - x0) / (x1 - x0)) * w, ((y - y0) / (y1 - y0)) * h];
-}
-
-function worldPoints(packed) {
-  let out = "";
-  for (const pair of packed.split(" ")) {
-    const split = pair.indexOf(",");
-    const lng = Number(pair.slice(0, split));
-    const lat = Number(pair.slice(split + 1));
-    const [x, y] = worldXY(lat, lng);
-    out += `${x.toFixed(6)},${y.toFixed(6)} `;
+function fitShops(shops) {
+  const map = ensureMap();
+  if (!map) return;
+  const spots = shops.length ? shops : SHOPS;
+  const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
+    ? [...spots, state.origin]
+    : spots;
+  if (extra.length === 1) {
+    map.setView([extra[0].lat, extra[0].lng], DEFAULT_ZOOM);
+    return;
   }
-  return out.trim();
-}
-
-function poly(lines, cls, close) {
-  const tag = close ? "polygon" : "polyline";
-  return lines.map((packed) => `<${tag} class="${cls}" points="${worldPoints(packed)}"></${tag}>`).join("");
-}
-
-function buildBasemap() {
-  if (mapState.built) return;
-  $("basemap").innerHTML = [
-    poly(GEO.park || [], "park", true),
-    poly(GEO.lake || [], "lake", true),
-    poly(GEO.river || [], "river", false),
-    poly(GEO.e || [], "road-e", false),
-    poly(GEO.d || [], "road-d", false),
-    poly(GEO.c || [], "case-c", false),
-    poly(GEO.b || [], "case-b", false),
-    poly(GEO.a || [], "case-a", false),
-    poly(GEO.c || [], "road-c", false),
-    poly(GEO.b || [], "road-b", false),
-    poly(GEO.a || [], "road-a", false),
-  ].join("");
-  mapState.built = true;
+  const bounds = L.latLngBounds(extra.map((spot) => [spot.lat, spot.lng]));
+  map.fitBounds(bounds.pad(0.18), { animate: false, maxZoom: 14 });
 }
 
 function renderMap(shops, hits) {
-  const size = svgSize();
-  if (!size) return;
-  const { w, h } = size;
-  if (!mapState.frame) mapState.frame = frameFor(shops.length ? shops : SHOPS, w, h);
-  buildBasemap();
-  const frame = mapState.frame;
-  const box = (() => {
-    const [x0, y0] = worldXY(frame.north, frame.west);
-    const [x1, y1] = worldXY(frame.south, frame.east);
-    return `${x0} ${y0} ${x1 - x0} ${y1 - y0}`;
-  })();
-  $("basemap").setAttribute("viewBox", box);
-  const pinsSvg = $("map");
-  pinsSvg.setAttribute("viewBox", `0 0 ${w.toFixed(1)} ${h.toFixed(1)}`);
+  const map = ensureMap();
+  if (!map || !mapState.markers) return;
+
   const cheapest = new Map();
   for (const hit of hits) {
     const prev = cheapest.get(hit.shop.id);
     if (prev == null || hit.item.price < prev) cheapest.set(hit.shop.id, hit.item.price);
   }
-  const showPlaces = frame.north - frame.south > 0.06;
-  const places = showPlaces ? PLACES.map(([name, lat, lng]) => {
-    const [x, y] = screenXY(lat, lng, frame, w, h);
-    return `<text class="map-place" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${escapeHtml(name)}</text>`;
-  }).join("") : "";
-  const pins = shops.map((shop) => {
-    const [x, y] = screenXY(shop.lat, shop.lng, frame, w, h);
+
+  mapState.markers.clearLayers();
+  for (const shop of shops) {
     const active = shop.id === state.selected;
-    const price = cheapest.get(shop.id);
-    return `
-      <g class="map-pin${active ? " is-active" : ""}" data-id="${shop.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-        <circle class="mark" r="${active ? 8 : 6}"></circle>
-        ${price != null ? `<text class="map-price" x="12" y="-2">${money(price)}</text>` : ""}
-        <text class="map-name" x="12" y="${price != null ? 12 : 4}">${escapeHtml(shop.name)}</text>
-      </g>`;
-  }).join("");
-  const you = state.located && miles(CITY.center, state.origin) < 40
-    ? (() => {
-      const [x, y] = screenXY(state.origin.lat, state.origin.lng, frame, w, h);
-      return `<circle class="map-you" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"></circle>`;
-    })()
-    : "";
-  pinsSvg.innerHTML = `${places}${you}${pins}`;
+    const marker = L.marker([shop.lat, shop.lng], {
+      icon: pinIcon(shop, active, cheapest.get(shop.id)),
+      keyboard: true,
+      title: shop.name,
+      riseOnHover: true,
+      zIndexOffset: active ? 600 : 0,
+    });
+    marker.on("click", () => select(shop.id));
+    mapState.markers.addLayer(marker);
+  }
+
+  if (mapState.you) {
+    map.removeLayer(mapState.you);
+    mapState.you = null;
+  }
+  if (state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI) {
+    mapState.you = L.circleMarker([state.origin.lat, state.origin.lng], {
+      radius: 7,
+      className: "map-you-layer",
+      color: "#fff",
+      weight: 2,
+      fillColor: "#2f6fed",
+      fillOpacity: 1,
+    }).addTo(map);
+  }
+
+  if (state.refit) {
+    fitShops(shops);
+    state.refit = false;
+  }
+  requestAnimationFrame(() => map.invalidateSize());
 }
 
 function shopsForMap(pane, hits, shops) {
@@ -561,33 +493,15 @@ function render() {
   const pane = renderPane(hits, shops);
   const mapped = shopsForMap(pane, hits, shops);
   if (state.selected && pane === "shops" && !shops.some((shop) => shop.id === state.selected)) state.selected = "";
-  if (state.refit) {
-    const size = svgSize();
-    if (size) {
-      const spots = mapped.length ? mapped : SHOPS;
-      const extra = state.located && miles(CITY.center, state.origin) < 40 ? [...spots, state.origin] : spots;
-      mapState.frame = frameFor(extra, size.w, size.h);
-    }
-    state.refit = false;
-  }
   renderDetail();
   renderMap(mapped, pane === "prices" ? hits : []);
 }
 
 function ensureVisible(shop) {
-  const frame = mapState.frame;
-  if (!frame || !shop) return;
-  const padLat = (frame.north - frame.south) * 0.18;
-  const padLng = (frame.east - frame.west) * 0.18;
-  if (shop.lat > frame.south + padLat && shop.lat < frame.north - padLat && shop.lng > frame.west + padLng && shop.lng < frame.east - padLng) return;
-  const latSpan = frame.north - frame.south;
-  const lngSpan = frame.east - frame.west;
-  mapState.frame = {
-    north: shop.lat + latSpan / 2,
-    south: shop.lat - latSpan / 2,
-    west: shop.lng - lngSpan / 2,
-    east: shop.lng + lngSpan / 2,
-  };
+  const map = mapState.map;
+  if (!map || !shop) return;
+  if (map.getBounds().contains([shop.lat, shop.lng])) return;
+  map.panTo([shop.lat, shop.lng], { animate: true });
 }
 
 function select(id, extra = {}) {
@@ -616,7 +530,7 @@ function clearSearch() {
 
 function locate() {
   if (!navigator.geolocation) {
-    toast("This browser cannot share a location. Distances stay measured from downtown.");
+    toast("This browser cannot share a location. Distances stay measured from 01247.");
     return;
   }
   $("locate").disabled = true;
@@ -632,7 +546,7 @@ function locate() {
     },
     () => {
       $("locate").disabled = false;
-      toast("Location is blocked. Distances stay measured from downtown Denver.");
+      toast("Location is blocked. Distances stay measured from ZIP 01247.");
     },
     { enableHighAccuracy: false, timeout: 8000 }
   );
@@ -725,82 +639,21 @@ function bind() {
     state.highlight = "";
     render();
   });
-  const svg = $("map");
-  let drag = null;
-  svg.addEventListener("pointerdown", (event) => {
-    drag = {
-      x: event.clientX,
-      y: event.clientY,
-      pin: event.target.closest("[data-id]")?.dataset.id || "",
-      moved: false,
-    };
-    svg.setPointerCapture(event.pointerId);
-  });
-  svg.addEventListener("pointermove", (event) => {
-    if (!drag || !mapState.frame) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    drag.moved = true;
-    const rect = svg.getBoundingClientRect();
-    mapState.frame = panFrame(mapState.frame, dx, dy, rect.width, rect.height);
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    const hits = priceHits();
-    const pane = activePane(hits);
-    const mapped = shopsForMap(pane, hits, visibleShops());
-    renderMap(mapped, pane === "prices" ? hits : []);
-  });
-  svg.addEventListener("pointerup", () => {
-    if (drag && !drag.moved && drag.pin) select(drag.pin);
-    drag = null;
-  });
-  svg.addEventListener("wheel", (event) => {
-    if (!mapState.frame) return;
-    event.preventDefault();
-    const rect = svg.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
-    mapState.frame = zoomFrame(mapState.frame, event.deltaY > 0 ? 1.18 : 0.84, x, y);
-    const hits = priceHits();
-    const pane = activePane(hits);
-    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
-  }, { passive: false });
-  $("zoom-in").addEventListener("click", () => {
-    if (!mapState.frame) return;
-    mapState.frame = zoomFrame(mapState.frame, 0.75, 0.5, 0.5);
-    const hits = priceHits();
-    const pane = activePane(hits);
-    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
-  });
-  $("zoom-out").addEventListener("click", () => {
-    if (!mapState.frame) return;
-    mapState.frame = zoomFrame(mapState.frame, 1.33, 0.5, 0.5);
-    const hits = priceHits();
-    const pane = activePane(hits);
-    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
-  });
-  window.addEventListener("resize", () => {
-    const hits = priceHits();
-    const pane = activePane(hits);
-    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
-  });
+  $("zoom-in").addEventListener("click", () => mapState.map?.zoomIn());
+  $("zoom-out").addEventListener("click", () => mapState.map?.zoomOut());
+  window.addEventListener("resize", () => mapState.map?.invalidateSize());
 }
 
 function setMapView(on) {
   document.body.classList.toggle("view-map", on);
   $("view-toggle").textContent = on ? "List" : "Map";
   if (on) requestAnimationFrame(() => {
+    ensureMap();
+    mapState.map?.invalidateSize();
     const hits = priceHits();
     const pane = activePane(hits);
-    if (!mapState.frame) state.refit = true;
-    const mapped = shopsForMap(pane, hits, visibleShops());
-    if (state.refit) {
-      const size = svgSize();
-      if (size) mapState.frame = frameFor(mapped.length ? mapped : SHOPS, size.w, size.h);
-      state.refit = false;
-    }
-    renderMap(mapped, pane === "prices" ? hits : []);
+    state.refit = true;
+    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
   });
 }
 
