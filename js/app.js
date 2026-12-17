@@ -1,24 +1,19 @@
 import { CITY, SHOPS } from "./data.js";
-import { GEO } from "./denver.js";
+import { GEO } from "./region.js";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const COS = Math.cos((39.74 * Math.PI) / 180);
-const WEST0 = -105.1;
-const NORTH0 = 39.84;
+const COS = Math.cos((42.7 * Math.PI) / 180);
+const WEST0 = -73.28;
+const NORTH0 = 42.78;
+const LOC_RADIUS_MI = 55;
 
 const PLACES = [
-  ["RiNo", 39.769, -104.978],
-  ["LoDo", 39.756, -105.004],
-  ["Five Points", 39.754, -104.978],
-  ["Capitol Hill", 39.731, -104.978],
-  ["Highland", 39.764, -105.02],
-  ["Berkeley", 39.778, -105.044],
-  ["Sloan's Lake", 39.749, -105.048],
-  ["Cherry Creek", 39.718, -104.954],
-  ["Congress Park", 39.735, -104.948],
-  ["Wash Park", 39.7, -104.968],
-  ["Baker", 39.72, -104.992],
-  ["S Broadway", 39.689, -104.987],
+  ["North Adams", 42.701, -73.109],
+  ["Williamstown", 42.713, -73.205],
+  ["Adams", 42.625, -73.119],
+  ["Cheshire", 42.562, -73.163],
+  ["Lanesborough", 42.517, -73.228],
+  ["Pittsfield", 42.454, -73.246],
 ];
 
 const state = {
@@ -59,7 +54,7 @@ const categories = {
   "pre-rolls": "Pre-rolls",
 };
 
-function denverNow(date = new Date()) {
+function localNow(date = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: CITY.timezone,
@@ -81,7 +76,7 @@ function spanFor(shop, day) {
   return shop.hours[day] || null;
 }
 
-function isOpen(shop, now = denverNow()) {
+function isOpen(shop, now = localNow()) {
   const index = DAYS.indexOf(now.day);
   const yesterday = DAYS[(index + 6) % 7];
   const previous = spanFor(shop, yesterday);
@@ -123,7 +118,7 @@ function nextOpen(shop, now) {
   return "Hours vary";
 }
 
-function status(shop, now = denverNow()) {
+function status(shop, now = localNow()) {
   if (isOpen(shop, now)) return { open: true, label: "Open", detail: closeLabel(shop, now) };
   return { open: false, label: "Closed", detail: nextOpen(shop, now) };
 }
@@ -151,6 +146,15 @@ function escapeHtml(value) {
 
 function money(value) {
   return `$${value}`;
+}
+
+function minPrice(shop) {
+  return Math.min(...shop.menu.flatMap((group) => group.items.map((item) => item.price)));
+}
+
+function openCount(shops) {
+  const now = localNow();
+  return shops.filter((shop) => isOpen(shop, now)).length;
 }
 
 function chipMatch(shop) {
@@ -183,6 +187,7 @@ function visibleShops() {
   const origin = state.origin;
   if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
   else if (state.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (state.sort === "price") list.sort((a, b) => minPrice(a) - minPrice(b) || miles(origin, a) - miles(origin, b));
   else list.sort((a, b) => miles(origin, a) - miles(origin, b));
   return list;
 }
@@ -235,6 +240,7 @@ function renderFilters() {
     <label class="sort">Sort
       <select id="sort">
         <option value="nearest" ${state.sort === "nearest" ? "selected" : ""}>Nearest</option>
+        <option value="price" ${state.sort === "price" ? "selected" : ""}>Lowest shelf</option>
         <option value="rating" ${state.sort === "rating" ? "selected" : ""}>Top rated</option>
         <option value="name" ${state.sort === "name" ? "selected" : ""}>Name</option>
       </select>
@@ -248,7 +254,7 @@ function renderPrices(hits) {
   const place = state.located ? "from you" : `from ${state.originLabel}`;
   $("count").textContent = `${hits.length} price${hits.length === 1 ? "" : "s"}`;
   $("origin").textContent = `Cheapest is ${money(best.item.price)} at ${best.shop.name} · ${shops} shop${shops === 1 ? "" : "s"} · ${place}`;
-  const now = denverNow();
+  const now = localNow();
   $("cards").innerHTML = hits.map((hit) => {
     const shopStatus = status(hit.shop, now);
     return `
@@ -266,8 +272,9 @@ function renderPrices(hits) {
 
 function renderShops(shops) {
   const place = state.located ? "from you" : `from ${state.originLabel}`;
+  const open = openCount(shops);
   $("count").textContent = `${shops.length} shop${shops.length === 1 ? "" : "s"}`;
-  $("origin").textContent = place;
+  $("origin").textContent = `${open} open now · ${place}`;
   if (!shops.length) {
     $("cards").innerHTML = `
       <li class="empty">
@@ -276,15 +283,17 @@ function renderShops(shops) {
       </li>`;
     return;
   }
-  const now = denverNow();
+  const now = localNow();
   $("cards").innerHTML = shops.map((shop) => {
     const shopStatus = status(shop, now);
     const medicalOnly = shop.types.includes("medical") && !shop.types.includes("recreational");
+    const floor = minPrice(shop);
     return `
       <li>
         <button class="card ${shop.id === state.selected ? "is-selected" : ""}" type="button" data-id="${shop.id}">
           <div class="card-top">
             <h2>${escapeHtml(shop.name)}</h2>
+            <span class="price-floor">from ${money(floor)}</span>
             <span class="miles">${formatMiles(miles(state.origin, shop))}</span>
           </div>
           <p class="meta">
@@ -331,7 +340,7 @@ function renderDetail() {
   panel.setAttribute("aria-hidden", String(!showing));
   if (!showing) {
     panel.innerHTML = "";
-    document.title = "710 — Denver shops";
+    document.title = "710 — North Adams shops";
     return;
   }
   const shopStatus = status(shop);
@@ -385,7 +394,7 @@ function renderDetail() {
         <h3>Hours</h3>
         <div class="hours">${hoursTable(shop)}</div>
       </section>
-      <p class="menu-note">Sample shelf prices. Not a place to order.</p>
+      <p class="menu-note">Sample shelf prices. Verify MA CCC license at the door. Not a place to order.</p>
     </div>
   `;
   if (state.highlight) panel.querySelector(".is-hit")?.scrollIntoView({ block: "nearest" });
@@ -524,7 +533,7 @@ function renderMap(shops, hits) {
     const prev = cheapest.get(hit.shop.id);
     if (prev == null || hit.item.price < prev) cheapest.set(hit.shop.id, hit.item.price);
   }
-  const showPlaces = frame.north - frame.south > 0.06;
+  const showPlaces = frame.north - frame.south > 0.045;
   const places = showPlaces ? PLACES.map(([name, lat, lng]) => {
     const [x, y] = screenXY(lat, lng, frame, w, h);
     return `<text class="map-place" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${escapeHtml(name)}</text>`;
@@ -540,7 +549,7 @@ function renderMap(shops, hits) {
         <text class="map-name" x="12" y="${price != null ? 12 : 4}">${escapeHtml(shop.name)}</text>
       </g>`;
   }).join("");
-  const you = state.located && miles(CITY.center, state.origin) < 40
+  const you = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
     ? (() => {
       const [x, y] = screenXY(state.origin.lat, state.origin.lng, frame, w, h);
       return `<circle class="map-you" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"></circle>`;
@@ -565,7 +574,7 @@ function render() {
     const size = svgSize();
     if (size) {
       const spots = mapped.length ? mapped : SHOPS;
-      const extra = state.located && miles(CITY.center, state.origin) < 40 ? [...spots, state.origin] : spots;
+      const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI ? [...spots, state.origin] : spots;
       mapState.frame = frameFor(extra, size.w, size.h);
     }
     state.refit = false;
@@ -616,7 +625,7 @@ function clearSearch() {
 
 function locate() {
   if (!navigator.geolocation) {
-    toast("This browser cannot share a location. Distances stay measured from downtown.");
+    toast("This browser cannot share a location. Distances stay measured from 01247.");
     return;
   }
   $("locate").disabled = true;
@@ -632,7 +641,7 @@ function locate() {
     },
     () => {
       $("locate").disabled = false;
-      toast("Location is blocked. Distances stay measured from downtown Denver.");
+      toast("Location is blocked. Distances stay measured from ZIP 01247.");
     },
     { enableHighAccuracy: false, timeout: 8000 }
   );

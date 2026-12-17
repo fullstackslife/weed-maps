@@ -1,10 +1,10 @@
-"""One-time Denver street geometry fetch. Not used by the website."""
+"""One-time Berkshires street geometry fetch. Not used by the website."""
 import json
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-BBOX = "(39.66,-105.08,39.82,-104.90)"
+BBOX = "(42.52,-73.28,42.78,-72.98)"
 QUERY = f"""
 [out:json][timeout:90];
 (
@@ -163,7 +163,7 @@ def main():
     }
     counts = {key: len(value) for key, value in geo.items()}
     print("counts", counts)
-    out = Path(__file__).resolve().parents[1] / "js" / "denver.js"
+    out = Path(__file__).resolve().parents[1] / "js" / "region.js"
     body = "export const GEO = " + json.dumps(geo, separators=(",", ":")) + ";\n"
     out.write_text(body, encoding="utf-8")
     print("wrote", out, "bytes", out.stat().st_size)

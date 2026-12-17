@@ -1,8 +1,8 @@
 # 710
 
-Denver dispensary finder at [710.wtf](https://710.wtf). A list, a price, and a map.
+Northern Berkshires dispensary finder at [710.wtf](https://710.wtf). Compare shelf prices around **ZIP 01247** (North Adams, MA) on one self-drawn map — no tile servers.
 
-Shops, hours, prices, and reviews are sample data. This is not a retailer.
+Shops, hours, prices, and reviews are **sample data**. This is not a retailer. Verify licenses with the [Massachusetts Cannabis Control Commission](https://www.mass.gov/orgs/cannabis-control-commission) before you visit.
 
 ## Pages
 
@@ -24,8 +24,24 @@ CNAME www        fullstackslife.github.io
 python -m http.server 4173
 ```
 
-## Data
+Open `http://localhost:4173`, pass the age gate, and search for products (e.g. `gummies`) to switch between **Prices** and **Shops** panes.
 
-`js/data.js` holds the city and the shops. Hours are minutes from midnight in `America/Denver`. A close time earlier than the open time means the shop stays open past midnight.
+## Data & map
 
-Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). `js/denver.js` is a simplified extract of Denver streets, parks, and water from the US Census TIGER/Line files, baked in once. The page draws that file itself. Nothing here calls an outside service.
+- `js/data.js` — city anchor (01247 / `America/New_York`) and sample shops.
+- `js/region.js` — simplified Berkshire County streets, parks, and water from US Census TIGER/Line, baked offline.
+- Hours in shop records are minutes from midnight in `America/New_York`. A close time earlier than open means the shop stays open past midnight.
+
+### Rebuild the basemap
+
+```bash
+python3 tools/build_tiger.py
+```
+
+Optional Overpass fallback (requires network):
+
+```bash
+python3 tools/build_map.py
+```
+
+Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). The site does not call third-party map or menu APIs at runtime.
