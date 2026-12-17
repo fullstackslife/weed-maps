@@ -1,4 +1,4 @@
-import { CITY, SHOPS } from "./data.js";
+import { CITY, MENU_READ, SHOPS } from "./data.js";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LOC_RADIUS_MI = 55;
@@ -56,7 +56,7 @@ function readSearchFromUrl() {
   const params = new URLSearchParams(location.search);
   state.query = params.get("q") || "";
   const sort = params.get("sort");
-  state.sort = ["nearest", "price", "rating", "name"].includes(sort) ? sort : "nearest";
+  state.sort = ["nearest", "price", "name"].includes(sort) ? sort : "nearest";
   state.filters.clear();
   for (const key of (params.get("f") || "").split(",")) {
     if (chips.some(([id]) => id === key)) state.filters.add(key);
@@ -85,10 +85,15 @@ function localNow(date = new Date()) {
 }
 
 function spanFor(shop, day) {
-  return shop.hours[day] || null;
+  return (shop.hours && shop.hours[day]) || null;
+}
+
+function hasHours(shop) {
+  return Boolean(shop.hours && Object.keys(shop.hours).length);
 }
 
 function isOpen(shop, now = localNow()) {
+  if (!hasHours(shop)) return null;
   const index = DAYS.indexOf(now.day);
   const yesterday = DAYS[(index + 6) % 7];
   const previous = spanFor(shop, yesterday);
@@ -131,8 +136,16 @@ function nextOpen(shop, now) {
 }
 
 function status(shop, now = localNow()) {
-  if (isOpen(shop, now)) return { open: true, label: "Open", detail: closeLabel(shop, now) };
+  const open = isOpen(shop, now);
+  if (open == null) return { open: null, label: "Hours not listed", detail: "" };
+  if (open) return { open: true, label: "Open", detail: closeLabel(shop, now) };
   return { open: false, label: "Closed", detail: nextOpen(shop, now) };
+}
+
+function statusClass(shopStatus) {
+  if (shopStatus.open === true) return "open";
+  if (shopStatus.open === false) return "closed";
+  return "unknown";
 }
 
 function miles(from, shop) {
@@ -157,20 +170,35 @@ function escapeHtml(value) {
 }
 
 function money(value) {
-  return `$${value}`;
+  const amount = Math.round(Number(value) * 100) / 100;
+  if (!Number.isFinite(amount)) return "";
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
 }
 
 function minPrice(shop) {
-  return Math.min(...shop.menu.flatMap((group) => group.items.map((item) => item.price)));
+  const prices = shop.menu.flatMap((group) => group.items.map((item) => item.price));
+  return prices.length ? Math.min(...prices) : null;
 }
 
 function openCount(shops) {
   const now = localNow();
-  return shops.filter((shop) => isOpen(shop, now)).length;
+  return shops.filter((shop) => isOpen(shop, now) === true).length;
+}
+
+function readLabel(iso) {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: CITY.timezone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(iso));
 }
 
 function chipMatch(shop) {
-  if (state.filters.has("open") && !isOpen(shop)) return false;
+  if (state.filters.has("open") && isOpen(shop) !== true) return false;
   if (state.filters.has("delivery") && !shop.services.includes("delivery")) return false;
   if (state.filters.has("pickup") && !shop.services.includes("pickup")) return false;
   if (state.filters.has("rec") && !shop.types.includes("recreational")) return false;
@@ -197,9 +225,10 @@ function visibleShops() {
   const query = state.query.trim().toLowerCase();
   const list = SHOPS.filter((shop) => chipMatch(shop) && (!query || shopBlob(shop).includes(query)));
   const origin = state.origin;
-  if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
-  else if (state.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
-  else if (state.sort === "price") list.sort((a, b) => minPrice(a) - minPrice(b) || miles(origin, a) - miles(origin, b));
+  if (state.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (state.sort === "price") {
+    list.sort((a, b) => (minPrice(a) ?? Infinity) - (minPrice(b) ?? Infinity) || miles(origin, a) - miles(origin, b));
+  }
   else list.sort((a, b) => miles(origin, a) - miles(origin, b));
   return list;
 }
@@ -243,12 +272,17 @@ function productTokens(name) {
   return name.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3 && !DEAL_GENERIC.has(word));
 }
 
+function dealHasWord(deal, word) {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(deal);
+}
+
 function dealNote(shop, item, cat) {
   if (!shop.deal || !item) return "";
   const deal = shop.deal.toLowerCase();
-  if (productTokens(item.name).some((word) => deal.includes(word))) return shop.deal;
+  if (productTokens(item.name).some((word) => dealHasWord(deal, word))) return shop.deal;
   const namesAnother = shop.menu.some((group) => group.items.some((other) => (
-    other !== item && productTokens(other.name).some((word) => deal.includes(word))
+    other !== item && productTokens(other.name).some((word) => dealHasWord(deal, word))
   )));
   if (namesAnother) return "";
   const stem = (cat || "").toLowerCase().replace(/s$/, "");
@@ -305,6 +339,7 @@ function renderCompare() {
 
 function rangeLine(shop) {
   return shop.menu.slice(0, 3).map((group) => {
+    if (!group.items.length) return "";
     const min = Math.min(...group.items.map((item) => item.price));
     return `<span>${escapeHtml(group.cat)} ${money(min)}</span>`;
   }).join("");
@@ -327,7 +362,6 @@ function renderFilters() {
       <select id="sort">
         <option value="nearest" ${state.sort === "nearest" ? "selected" : ""}>Nearest</option>
         <option value="price" ${state.sort === "price" ? "selected" : ""}>Lowest shelf</option>
-        <option value="rating" ${state.sort === "rating" ? "selected" : ""}>Top rated</option>
         <option value="name" ${state.sort === "name" ? "selected" : ""}>Name</option>
       </select>
     </label>
@@ -350,7 +384,7 @@ function renderPrices(hits) {
           <span class="hit-price">${money(hit.item.price)}</span>
           <span class="hit-main">
             <span class="hit-name">${escapeHtml(hit.item.name)} <span class="note">${escapeHtml(hit.item.note)}</span>${index === 0 ? `<span class="badge lowest">Lowest</span>` : ""}</span>
-            <span class="hit-shop">${escapeHtml(hit.shop.name)} · ${escapeHtml(hit.shop.neighborhood)} · ${formatMiles(miles(state.origin, hit.shop))} · <span class="${shopStatus.open ? "open" : "closed"}">${shopStatus.label}</span></span>
+            <span class="hit-shop">${escapeHtml(hit.shop.name)} · ${escapeHtml(hit.shop.neighborhood)} · ${formatMiles(miles(state.origin, hit.shop))} · <span class="${statusClass(shopStatus)}">${shopStatus.label}</span></span>
             ${note ? `<span class="deal">${escapeHtml(note)}</span>` : ""}
           </span>
         </button>
@@ -376,18 +410,21 @@ function renderShops(shops) {
     const shopStatus = status(shop, now);
     const medicalOnly = shop.types.includes("medical") && !shop.types.includes("recreational");
     const floor = minPrice(shop);
+    const rate = Number.isFinite(shop.rating)
+      ? `<span class="rate"><span class="icon icon-star" aria-hidden="true"></span>${shop.rating.toFixed(1)}</span>`
+      : "";
     return `
       <li>
         <button class="card ${shop.id === state.selected ? "is-selected" : ""}" type="button" data-id="${shop.id}">
           <div class="card-top">
             <h2>${escapeHtml(shop.name)}</h2>
-            <span class="price-floor">from ${money(floor)}</span>
+            <span class="price-floor">${floor == null ? "Menu not listed" : `from ${money(floor)}`}</span>
             <span class="miles">${formatMiles(miles(state.origin, shop))}</span>
           </div>
           <p class="meta">
-            <span class="rate"><span class="icon icon-star" aria-hidden="true"></span>${shop.rating.toFixed(1)}</span>
-            <span>${shop.reviews}</span>
-            <span class="${shopStatus.open ? "open" : "closed"}">${shopStatus.label}</span>
+            ${rate}
+            ${shop.reviews ? `<span>${shop.reviews}</span>` : ""}
+            <span class="${statusClass(shopStatus)}">${shopStatus.label}</span>
             <span>${escapeHtml(shopStatus.detail)}</span>
             <span>${escapeHtml(shop.neighborhood)}</span>
             ${medicalOnly ? `<span class="badge">Medical</span>` : ""}
@@ -413,6 +450,7 @@ function renderPane(hits, shops) {
 }
 
 function hoursTable(shop) {
+  if (!hasHours(shop)) return `<div class="menu-row"><span>Hours</span><span>Not listed</span></div>`;
   const today = localNow().day;
   return DAYS.map((day) => {
     const span = spanFor(shop, day);
@@ -430,7 +468,7 @@ function renderDetail() {
   if (!showing) {
     panel.innerHTML = "";
     const query = state.query.trim();
-    document.title = query ? `${query} — 710` : "710 — North Adams shops";
+    document.title = query ? `${query} — 710` : "710 — shops within 50 miles of 01247";
     return;
   }
   const shopStatus = status(shop);
@@ -461,21 +499,23 @@ function renderDetail() {
       <p class="kicker">${escapeHtml(typeLabel)}</p>
       <p class="status-line">
         <span class="icon icon-clock" aria-hidden="true"></span>
-        <span class="${shopStatus.open ? "open" : "closed"}">${shopStatus.label}</span>
+        <span class="${statusClass(shopStatus)}">${shopStatus.label}</span>
         <span>${escapeHtml(shopStatus.detail)}</span>
       </p>
-      <p class="rating-line"><span class="rate"><span class="icon icon-star" aria-hidden="true"></span>${shop.rating.toFixed(1)}</span> ${shop.reviews} reviews</p>
+      ${Number.isFinite(shop.rating) ? `<p class="rating-line"><span class="rate"><span class="icon icon-star" aria-hidden="true"></span>${shop.rating.toFixed(1)}</span> ${shop.reviews || ""} reviews</p>` : ""}
       <div class="actions">
         <button type="button" id="copy-address">Copy address</button>
-        <a class="ghost" href="tel:${shop.tel}">${escapeHtml(shop.phone)}</a>
+        ${shop.tel ? `<a class="ghost" href="tel:${shop.tel}">${escapeHtml(shop.phone)}</a>` : ""}
+        ${shop.menuUrl ? `<a class="ghost" href="${escapeHtml(shop.menuUrl)}" target="_blank" rel="noopener">Published menu</a>` : ""}
       </div>
       <ul class="facts">
         <li><span class="icon icon-pin" aria-hidden="true"></span> ${escapeHtml(shop.address)}<br>${escapeHtml(shop.city)}</li>
+        ${shop.license ? `<li>MA CCC ${escapeHtml(shop.license)}${shop.legalName ? ` · ${escapeHtml(shop.legalName)}` : ""}</li>` : `<li>${shop.state && shop.state !== "MA" ? `${escapeHtml(shop.state)} shop. Not a Massachusetts CCC license.` : "No active Massachusetts CCC retail license matched this address."}</li>`}
         ${shop.services.includes("pickup") ? `<li><span class="icon icon-bag" aria-hidden="true"></span> Pickup</li>` : ""}
         ${shop.services.includes("delivery") ? `<li><span class="icon icon-truck" aria-hidden="true"></span> Delivery</li>` : ""}
       </ul>
       ${shop.deal ? `<div class="deal-box">${escapeHtml(shop.deal)}</div>` : ""}
-      <p class="blurb">${escapeHtml(shop.blurb)}</p>
+      ${shop.blurb ? `<p class="blurb">${escapeHtml(shop.blurb)}</p>` : ""}
       <div class="tabs">
         ${cats.map((cat) => `<button type="button" data-cat="${escapeHtml(cat)}" aria-pressed="${cat === state.cat}">${escapeHtml(cat)}</button>`).join("")}
       </div>
@@ -484,7 +524,7 @@ function renderDetail() {
         <h3>Hours</h3>
         <div class="hours">${hoursTable(shop)}</div>
       </section>
-      <p class="menu-note">Sample shelf prices. Verify MA CCC license at the door. Not a place to order.</p>
+      <p class="menu-note">${shop.menu.length ? `Shelf prices read ${escapeHtml(readLabel(shop.menuRead))} from the shop's published menu. Tax is added at checkout.` : "No priced items were on the published menu when it was read."} This site is not a store.</p>
     </div>
   `;
   if (state.highlight) panel.querySelector(".is-hit")?.scrollIntoView({ block: "nearest" });
@@ -497,7 +537,7 @@ function ensureMap() {
   const map = L.map("map", {
     zoomControl: false,
     attributionControl: true,
-    minZoom: 9,
+    minZoom: 7,
     scrollWheelZoom: true,
   }).setView([CITY.center.lat, CITY.center.lng], DEFAULT_ZOOM);
 
@@ -560,9 +600,12 @@ function fitShops(shops) {
   const originKey = state.located ? `${state.origin.lat.toFixed(3)},${state.origin.lng.toFixed(3)}` : "0";
   const key = `${w}x${h}:${list.map((shop) => shop.id).sort().join(",")}:${originKey}`;
   if (key === mapState.fitKey && !state.refit) return true;
-  const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
-    ? [...list, state.origin]
-    : list;
+  let extra = list;
+  if (state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI) {
+    const withYou = [...list, state.origin];
+    const needed = map.getBoundsZoom(L.latLngBounds(withYou.map((spot) => [spot.lat, spot.lng])).pad(0.2), false);
+    extra = needed < map.getMinZoom() ? list : withYou;
+  }
   mapState.fitting = true;
   mapState.programmatic = true;
   try {
@@ -608,12 +651,12 @@ function renderMap(shops, hits) {
     const marker = L.marker([shop.lat, shop.lng], {
       icon: pinIcon(shop, {
         active,
-        closed: !isOpen(shop, now),
+        closed: isOpen(shop, now) === false,
         hover: shop.id === state.hover,
         cheap: price != null && shop.id === cheapId,
       }, price),
       keyboard: true,
-      title: `${shop.name}${isOpen(shop, now) ? "" : " (closed)"}`,
+      title: `${shop.name}${isOpen(shop, now) === false ? " (closed)" : isOpen(shop, now) == null ? " (hours not listed)" : ""}`,
       riseOnHover: true,
       zIndexOffset: active ? 600 : shop.id === state.hover ? 400 : 0,
     });
@@ -843,7 +886,14 @@ function bind() {
     }
   });
   window.addEventListener("popstate", () => {
+    const previousQuery = state.query;
+    const previousFilters = [...state.filters].sort().join(",");
     readSearchFromUrl();
+    const nextFilters = [...state.filters].sort().join(",");
+    if (previousQuery !== state.query || previousFilters !== nextFilters) {
+      state.refit = true;
+      state.mapMoved = false;
+    }
     state.selected = location.hash.replace("#", "");
     state.cat = "All";
     state.highlight = "";
@@ -889,6 +939,8 @@ function enter() {
   sessionStorage.setItem("710-age", "yes");
   $("gate")?.remove();
   if (!SHOPS.some((shop) => shop.id === state.selected)) state.selected = "";
+  const stamp = $("read-at");
+  if (stamp) stamp.textContent = MENU_READ ? `Menus read ${readLabel(MENU_READ)}.` : "";
   renderFilters();
   bind();
   render();

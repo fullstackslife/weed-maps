@@ -431,6 +431,7 @@ button { cursor: pointer; }
 
 .meta .open { color: var(--open); font-weight: 700; }
 .meta .closed { color: var(--closed); font-weight: 700; }
+.meta .unknown { color: var(--muted); font-weight: 700; }
 
 .rate {
   display: inline-flex;
@@ -495,6 +496,7 @@ button { cursor: pointer; }
 .hit-shop { color: var(--muted); font-size: 12px; }
 .hit-shop .open { color: var(--open); font-weight: 700; }
 .hit-shop .closed { color: var(--closed); font-weight: 700; }
+.hit-shop .unknown { color: var(--muted); font-weight: 700; }
 .hit .note { font-weight: 500; }
 .hit-main .deal { margin: 0; }
 .hit.is-lowest { background: #f3ebe3; }
@@ -711,6 +713,7 @@ button { cursor: pointer; }
 
 .status-line .open { color: var(--open); font-weight: 700; }
 .status-line .closed { color: var(--closed); font-weight: 700; }
+.status-line .unknown { color: var(--muted); font-weight: 700; }
 
 .actions {
   display: flex;
