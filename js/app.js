@@ -272,12 +272,17 @@ function productTokens(name) {
   return name.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3 && !DEAL_GENERIC.has(word));
 }
 
+function dealHasWord(deal, word) {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(deal);
+}
+
 function dealNote(shop, item, cat) {
   if (!shop.deal || !item) return "";
   const deal = shop.deal.toLowerCase();
-  if (productTokens(item.name).some((word) => deal.includes(word))) return shop.deal;
+  if (productTokens(item.name).some((word) => dealHasWord(deal, word))) return shop.deal;
   const namesAnother = shop.menu.some((group) => group.items.some((other) => (
-    other !== item && productTokens(other.name).some((word) => deal.includes(word))
+    other !== item && productTokens(other.name).some((word) => dealHasWord(deal, word))
   )));
   if (namesAnother) return "";
   const stem = (cat || "").toLowerCase().replace(/s$/, "");
@@ -595,9 +600,12 @@ function fitShops(shops) {
   const originKey = state.located ? `${state.origin.lat.toFixed(3)},${state.origin.lng.toFixed(3)}` : "0";
   const key = `${w}x${h}:${list.map((shop) => shop.id).sort().join(",")}:${originKey}`;
   if (key === mapState.fitKey && !state.refit) return true;
-  const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
-    ? [...list, state.origin]
-    : list;
+  let extra = list;
+  if (state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI) {
+    const withYou = [...list, state.origin];
+    const needed = map.getBoundsZoom(L.latLngBounds(withYou.map((spot) => [spot.lat, spot.lng])).pad(0.2), false);
+    extra = needed < map.getMinZoom() ? list : withYou;
+  }
   mapState.fitting = true;
   mapState.programmatic = true;
   try {
@@ -878,7 +886,14 @@ function bind() {
     }
   });
   window.addEventListener("popstate", () => {
+    const previousQuery = state.query;
+    const previousFilters = [...state.filters].sort().join(",");
     readSearchFromUrl();
+    const nextFilters = [...state.filters].sort().join(",");
+    if (previousQuery !== state.query || previousFilters !== nextFilters) {
+      state.refit = true;
+      state.mapMoved = false;
+    }
     state.selected = location.hash.replace("#", "");
     state.cat = "All";
     state.highlight = "";
