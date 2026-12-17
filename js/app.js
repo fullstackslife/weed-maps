@@ -52,12 +52,19 @@ const STAPLES = [
   ["pre-roll", "Pre-rolls"],
 ];
 
-const params = new URLSearchParams(location.search);
-state.query = params.get("q") || "";
-if (["nearest", "price", "rating", "name"].includes(params.get("sort"))) state.sort = params.get("sort");
-for (const key of (params.get("f") || "").split(",")) {
-  if (chips.some(([id]) => id === key)) state.filters.add(key);
+function readSearchFromUrl() {
+  const params = new URLSearchParams(location.search);
+  state.query = params.get("q") || "";
+  const sort = params.get("sort");
+  state.sort = ["nearest", "price", "rating", "name"].includes(sort) ? sort : "nearest";
+  state.filters.clear();
+  for (const key of (params.get("f") || "").split(",")) {
+    if (chips.some(([id]) => id === key)) state.filters.add(key);
+  }
+  state.pane = "auto";
 }
+
+readSearchFromUrl();
 
 function localNow(date = new Date()) {
   const parts = Object.fromEntries(
@@ -227,12 +234,24 @@ function activePane(hits) {
   return state.query.trim().length >= 2 ? "prices" : "shops";
 }
 
-function dealNote(shop, cat) {
-  if (!shop.deal) return "";
+const DEAL_GENERIC = new Set([
+  "eighth", "eighths", "gummies", "gummy", "rosin", "cart", "carts",
+  "pre", "roll", "rolls", "hybrid", "indica", "sativa", "house", "single",
+]);
+
+function productTokens(name) {
+  return name.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3 && !DEAL_GENERIC.has(word));
+}
+
+function dealNote(shop, item, cat) {
+  if (!shop.deal || !item) return "";
   const deal = shop.deal.toLowerCase();
-  const query = state.query.trim().toLowerCase();
-  if (query.length >= 4 && deal.includes(query)) return shop.deal;
-  const stem = cat ? cat.toLowerCase().replace(/s$/, "") : "";
+  if (productTokens(item.name).some((word) => deal.includes(word))) return shop.deal;
+  const namesAnother = shop.menu.some((group) => group.items.some((other) => (
+    other !== item && productTokens(other.name).some((word) => deal.includes(word))
+  )));
+  if (namesAnother) return "";
+  const stem = (cat || "").toLowerCase().replace(/s$/, "");
   if (stem.length >= 4 && deal.includes(stem)) return shop.deal;
   return "";
 }
@@ -324,7 +343,7 @@ function renderPrices(hits) {
   const now = localNow();
   $("cards").innerHTML = hits.map((hit, index) => {
     const shopStatus = status(hit.shop, now);
-    const note = dealNote(hit.shop, hit.cat);
+    const note = dealNote(hit.shop, hit.item, hit.cat);
     return `
       <li>
         <button class="hit${index === 0 ? " is-lowest" : ""}" type="button" data-id="${hit.shop.id}" data-cat="${escapeHtml(hit.cat)}" data-name="${escapeHtml(hit.item.name)}">
@@ -490,9 +509,10 @@ function ensureMap() {
 
   map.on("zoomend", syncZoom);
   map.on("dragstart", () => { state.mapMoved = true; });
-  map.on("zoomstart", (event) => {
-    if (event.originalEvent) state.mapMoved = true;
+  map.on("zoomstart", () => {
+    if (!mapState.programmatic) state.mapMoved = true;
   });
+  map.getContainer().addEventListener("wheel", () => { state.mapMoved = true; }, { passive: true });
   mapState.map = map;
   mapState.markers = L.layerGroup().addTo(map);
   new ResizeObserver(() => {
@@ -537,22 +557,20 @@ function fitShops(shops) {
   const h = Math.round(rect.height);
   if (w < 200 || h < 200) return false;
   const list = shops?.length ? shops : SHOPS;
-  const key = `${w}x${h}:${list.map((shop) => shop.id).join(",")}:${state.located ? "1" : "0"}`;
-  if (key === mapState.fitKey) {
-    state.refit = false;
-    return true;
-  }
+  const originKey = state.located ? `${state.origin.lat.toFixed(3)},${state.origin.lng.toFixed(3)}` : "0";
+  const key = `${w}x${h}:${list.map((shop) => shop.id).sort().join(",")}:${originKey}`;
+  if (key === mapState.fitKey && !state.refit) return true;
   const extra = state.located && miles(CITY.center, state.origin) < LOC_RADIUS_MI
     ? [...list, state.origin]
     : list;
   mapState.fitting = true;
+  mapState.programmatic = true;
   try {
     if (extra.length === 1) {
       map.setView([extra[0].lat, extra[0].lng], DEFAULT_ZOOM, { animate: false });
     } else {
       const bounds = L.latLngBounds(extra.map((spot) => [spot.lat, spot.lng]));
       map.fitBounds(bounds.pad(0.2), { animate: false, maxZoom: 14 });
-      if (h > 500 && map.getZoom() < 10) map.setView(bounds.getCenter(), 11, { animate: false });
     }
     mapState.fitKey = key;
     state.refit = false;
@@ -560,6 +578,7 @@ function fitShops(shops) {
     return true;
   } finally {
     mapState.fitting = false;
+    mapState.programmatic = false;
   }
 }
 
@@ -619,8 +638,10 @@ function renderMap(shops, hits) {
   }
 
   mapState.fitSpots = shops;
-  if (state.refit) state.mapMoved = false;
-  fitShops(shops);
+  if (state.refit) {
+    state.mapMoved = false;
+    fitShops(shops);
+  }
   syncZoom();
 }
 
@@ -660,7 +681,11 @@ function select(id, extra = {}) {
   ensureVisible(shop);
   render();
   if (state.selected && state.selected !== previous && !state.highlight) $("close-detail")?.focus();
-  else if (!state.selected && previous) document.querySelector(`[data-id="${CSS.escape(previous)}"]`)?.focus();
+  else if (!state.selected && previous) {
+    const marker = document.querySelector(`.map-pin[data-shop="${CSS.escape(previous)}"]`);
+    if (document.body.classList.contains("view-map") && marker) marker.focus();
+    else document.querySelector(`[data-id="${CSS.escape(previous)}"]`)?.focus();
+  }
   if (state.selected && !extra.name) {
     document.querySelector(`.card[data-id="${CSS.escape(state.selected)}"]`)?.scrollIntoView({ block: "nearest" });
   }
@@ -818,9 +843,12 @@ function bind() {
     }
   });
   window.addEventListener("popstate", () => {
+    readSearchFromUrl();
     state.selected = location.hash.replace("#", "");
     state.cat = "All";
     state.highlight = "";
+    $("q").value = state.query;
+    renderFilters();
     render();
   });
   $("zoom-in").addEventListener("click", () => {
