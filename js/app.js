@@ -1,17 +1,38 @@
 import { CITY, SHOPS } from "./data.js";
+import { GEO } from "./denver.js";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const COS = Math.cos((39.74 * Math.PI) / 180);
+const WEST0 = -105.1;
+const NORTH0 = 39.84;
+
+const PLACES = [
+  ["RiNo", 39.769, -104.978],
+  ["LoDo", 39.756, -105.004],
+  ["Five Points", 39.754, -104.978],
+  ["Capitol Hill", 39.731, -104.978],
+  ["Highland", 39.764, -105.02],
+  ["Berkeley", 39.778, -105.044],
+  ["Sloan's Lake", 39.749, -105.048],
+  ["Cherry Creek", 39.718, -104.954],
+  ["Congress Park", 39.735, -104.948],
+  ["Wash Park", 39.7, -104.968],
+  ["Baker", 39.72, -104.992],
+  ["S Broadway", 39.689, -104.987],
+];
 
 const state = {
   query: "",
   filters: new Set(),
   sort: "nearest",
+  pane: "auto",
+  cat: "All",
+  highlight: "",
   selected: location.hash.replace("#", ""),
   origin: { ...CITY.center },
   originLabel: CITY.label,
   located: false,
   refit: true,
-  lastFlown: undefined,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +50,14 @@ const chips = [
   ["concentrates", "Concentrates"],
   ["pre-rolls", "Pre-rolls"],
 ];
+
+const categories = {
+  flower: "Flower",
+  edibles: "Edibles",
+  vapes: "Vapes",
+  concentrates: "Concentrates",
+  "pre-rolls": "Pre-rolls",
+};
 
 function denverNow(date = new Date()) {
   const parts = Object.fromEntries(
@@ -124,53 +153,70 @@ function money(value) {
   return `$${value}`;
 }
 
-function previewItems(shop) {
-  return shop.menu.flatMap((group) => group.items.map((item) => ({ ...item, cat: group.cat }))).slice(0, 2);
-}
-
-function matches(shop) {
-  const query = state.query.trim().toLowerCase();
-  if (query) {
-    const haystack = [
-      shop.name,
-      shop.neighborhood,
-      shop.address,
-      shop.deal || "",
-      shop.blurb,
-      ...shop.menu.flatMap((group) => [group.cat, ...group.items.flatMap((item) => [item.name, item.note])]),
-    ].join(" ").toLowerCase();
-    if (!haystack.includes(query)) return false;
-  }
+function chipMatch(shop) {
   if (state.filters.has("open") && !isOpen(shop)) return false;
   if (state.filters.has("delivery") && !shop.services.includes("delivery")) return false;
   if (state.filters.has("pickup") && !shop.services.includes("pickup")) return false;
   if (state.filters.has("rec") && !shop.types.includes("recreational")) return false;
   if (state.filters.has("med") && !shop.types.includes("medical")) return false;
   if (state.filters.has("deal") && !shop.deal) return false;
-  const categories = {
-    flower: "Flower",
-    edibles: "Edibles",
-    vapes: "Vapes",
-    concentrates: "Concentrates",
-    "pre-rolls": "Pre-rolls",
-  };
   for (const [key, label] of Object.entries(categories)) {
     if (state.filters.has(key) && !shop.menu.some((group) => group.cat === label)) return false;
   }
   return true;
 }
 
+function shopBlob(shop) {
+  return [
+    shop.name,
+    shop.neighborhood,
+    shop.address,
+    shop.deal || "",
+    shop.blurb,
+    ...shop.menu.flatMap((group) => [group.cat, ...group.items.flatMap((item) => [item.name, item.note])]),
+  ].join(" ").toLowerCase();
+}
+
 function visibleShops() {
-  const list = SHOPS.filter(matches);
+  const query = state.query.trim().toLowerCase();
+  const list = SHOPS.filter((shop) => chipMatch(shop) && (!query || shopBlob(shop).includes(query)));
   const origin = state.origin;
-  if (state.sort === "rating") {
-    list.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
-  } else if (state.sort === "name") {
-    list.sort((a, b) => a.name.localeCompare(b.name));
-  } else {
-    list.sort((a, b) => miles(origin, a) - miles(origin, b));
-  }
+  if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+  else if (state.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else list.sort((a, b) => miles(origin, a) - miles(origin, b));
   return list;
+}
+
+function priceHits() {
+  const query = state.query.trim().toLowerCase();
+  if (query.length < 2) return [];
+  const hits = [];
+  for (const shop of SHOPS) {
+    if (!chipMatch(shop)) continue;
+    const wanted = Object.entries(categories).filter(([key]) => state.filters.has(key)).map(([, label]) => label);
+    for (const group of shop.menu) {
+      if (wanted.length && !wanted.includes(group.cat)) continue;
+      for (const item of group.items) {
+        const blob = `${item.name} ${item.note} ${group.cat}`.toLowerCase();
+        if (!blob.includes(query)) continue;
+        hits.push({ shop, item, cat: group.cat });
+      }
+    }
+  }
+  hits.sort((a, b) => a.item.price - b.item.price || miles(state.origin, a.shop) - miles(state.origin, b.shop));
+  return hits;
+}
+
+function activePane(hits) {
+  if (!hits.length || state.pane === "shops") return "shops";
+  return "prices";
+}
+
+function rangeLine(shop) {
+  return shop.menu.slice(0, 3).map((group) => {
+    const min = Math.min(...group.items.map((item) => item.price));
+    return `<span>${escapeHtml(group.cat)} ${money(min)}</span>`;
+  }).join("");
 }
 
 function toast(message) {
@@ -196,56 +242,83 @@ function renderFilters() {
   `;
 }
 
-function renderList(shops) {
-  const place = state.located ? "from you" : state.originLabel;
+function renderPrices(hits) {
+  const shops = new Set(hits.map((hit) => hit.shop.id)).size;
+  const best = hits[0];
+  const place = state.located ? "from you" : `from ${state.originLabel}`;
+  $("count").textContent = `${hits.length} price${hits.length === 1 ? "" : "s"}`;
+  $("origin").textContent = `Cheapest is ${money(best.item.price)} at ${best.shop.name} · ${shops} shop${shops === 1 ? "" : "s"} · ${place}`;
+  const now = denverNow();
+  $("cards").innerHTML = hits.map((hit) => {
+    const shopStatus = status(hit.shop, now);
+    return `
+      <li>
+        <button class="hit" type="button" data-id="${hit.shop.id}" data-cat="${escapeHtml(hit.cat)}" data-name="${escapeHtml(hit.item.name)}">
+          <span class="hit-price">${money(hit.item.price)}</span>
+          <span class="hit-main">
+            <span class="hit-name">${escapeHtml(hit.item.name)} <span class="note">${escapeHtml(hit.item.note)}</span></span>
+            <span class="hit-shop">${escapeHtml(hit.shop.name)} · ${escapeHtml(hit.shop.neighborhood)} · ${formatMiles(miles(state.origin, hit.shop))} · ${shopStatus.label}</span>
+          </span>
+        </button>
+      </li>`;
+  }).join("");
+}
+
+function renderShops(shops) {
+  const place = state.located ? "from you" : `from ${state.originLabel}`;
   $("count").textContent = `${shops.length} shop${shops.length === 1 ? "" : "s"}`;
   $("origin").textContent = place;
   if (!shops.length) {
     $("cards").innerHTML = `
       <li class="empty">
         <p>Nothing matches.</p>
-        <button type="button" id="clear">Clear</button>
+        <button type="button" id="clear">Clear search</button>
       </li>`;
     return;
   }
   const now = denverNow();
   $("cards").innerHTML = shops.map((shop) => {
     const shopStatus = status(shop, now);
-    const distance = formatMiles(miles(state.origin, shop));
-    const item = previewItems(shop)[0];
-    const flags = [
-      shop.types.includes("medical") && !shop.types.includes("recreational") ? "Medical" : "",
-      shop.services.includes("delivery") ? "Delivers" : "",
-    ].filter(Boolean);
+    const medicalOnly = shop.types.includes("medical") && !shop.types.includes("recreational");
     return `
       <li>
         <button class="card ${shop.id === state.selected ? "is-selected" : ""}" type="button" data-id="${shop.id}">
-          <div class="row-top">
+          <div class="card-top">
             <h2>${escapeHtml(shop.name)}</h2>
-            <span class="miles">${distance}</span>
+            <span class="miles">${formatMiles(miles(state.origin, shop))}</span>
           </div>
-          <p class="sub">
+          <p class="meta">
+            <span class="rate"><span class="icon icon-star" aria-hidden="true"></span>${shop.rating.toFixed(1)}</span>
+            <span>${shop.reviews}</span>
             <span class="${shopStatus.open ? "open" : "closed"}">${shopStatus.label}</span>
-            · ${escapeHtml(shopStatus.detail)}
-            · ${escapeHtml(shop.neighborhood)}
-            ${flags.length ? `· ${flags.join(" · ")}` : ""}
+            <span>${escapeHtml(shopStatus.detail)}</span>
+            <span>${escapeHtml(shop.neighborhood)}</span>
+            ${medicalOnly ? `<span class="badge">Medical</span>` : ""}
+            ${shop.services.includes("delivery") ? "<span>Delivery</span>" : ""}
           </p>
-          <div class="sku">
-            <span>${escapeHtml(item.name)} <span class="note">${escapeHtml(item.note)}</span></span>
-            <span class="price">${money(item.price)}</span>
-          </div>
-          ${shop.deal ? `<p class="deal"><i></i>${escapeHtml(shop.deal)}</p>` : ""}
+          <p class="ranges">${rangeLine(shop)}</p>
+          ${shop.deal ? `<p class="deal">${escapeHtml(shop.deal)}</p>` : ""}
         </button>
       </li>`;
   }).join("");
 }
 
+function renderPane(hits, shops) {
+  const pane = activePane(hits);
+  const showSwitch = state.query.trim().length >= 2 && hits.length > 0;
+  $("pane").innerHTML = showSwitch ? `
+    <button type="button" data-pane="prices" aria-pressed="${pane === "prices"}">Prices ${hits.length}</button>
+    <button type="button" data-pane="shops" aria-pressed="${pane === "shops"}">Shops ${shops.length}</button>
+  ` : "";
+  if (pane === "prices") renderPrices(hits);
+  else renderShops(shops);
+  return pane;
+}
+
 function hoursTable(shop) {
   return DAYS.map((day) => {
     const span = spanFor(shop, day);
-    const label = span
-      ? `${formatTime(span[0])} – ${formatTime(span[1])}`
-      : "Closed";
+    const label = span ? `${formatTime(span[0])} – ${formatTime(span[1])}` : "Closed";
     return `<div class="menu-row"><span>${day}</span><span>${label}</span></div>`;
   }).join("");
 }
@@ -253,7 +326,7 @@ function hoursTable(shop) {
 function renderDetail() {
   const panel = $("detail");
   const shop = SHOPS.find((item) => item.id === state.selected);
-  const showing = Boolean(shop && matches(shop));
+  const showing = Boolean(shop);
   panel.classList.toggle("is-open", showing);
   panel.setAttribute("aria-hidden", String(!showing));
   if (!showing) {
@@ -264,22 +337,22 @@ function renderDetail() {
   const shopStatus = status(shop);
   document.title = `${shop.name} — 710`;
   const typeLabel = shop.types.map((type) => (type === "recreational" ? "Recreational" : "Medical")).join(" · ");
-  const serviceBits = [
-    shop.services.includes("pickup") ? `<li><span class="icon icon-bag" aria-hidden="true"></span> Pickup</li>` : "",
-    shop.services.includes("delivery") ? `<li><span class="icon icon-truck" aria-hidden="true"></span> Delivery</li>` : "",
-  ].join("");
-  const menu = shop.menu.map((group) => `
+  const cats = ["All", ...shop.menu.map((group) => group.cat)];
+  if (!cats.includes(state.cat)) state.cat = "All";
+  const groups = state.cat === "All" ? shop.menu : shop.menu.filter((group) => group.cat === state.cat);
+  const menu = groups.map((group) => `
     <h3>${escapeHtml(group.cat)}</h3>
     ${group.items.map((item) => `
-      <div class="menu-row">
-        <span><strong>${escapeHtml(item.name)}</strong><br><span class="note">${escapeHtml(item.note)}</span></span>
+      <div class="menu-row${item.name === state.highlight ? " is-hit" : ""}">
+        <span class="item-name">${escapeHtml(item.name)}</span>
+        <span class="note">${escapeHtml(item.note)}</span>
         <span class="price">${money(item.price)}</span>
       </div>
     `).join("")}
   `).join("");
   panel.innerHTML = `
     <div class="detail-bar">
-      <span>${escapeHtml(shop.neighborhood)}</span>
+      <span>${escapeHtml(shop.neighborhood)} · ${formatMiles(miles(state.origin, shop))}</span>
       <button class="icon-btn" type="button" id="close-detail" aria-label="Close shop">
         <span class="icon icon-close" aria-hidden="true"></span>
       </button>
@@ -292,66 +365,42 @@ function renderDetail() {
         <span class="${shopStatus.open ? "open" : "closed"}">${shopStatus.label}</span>
         <span>${escapeHtml(shopStatus.detail)}</span>
       </p>
-      <p class="rating-line">${shop.rating.toFixed(1)} · ${shop.reviews} reviews</p>
+      <p class="rating-line"><span class="rate"><span class="icon icon-star" aria-hidden="true"></span>${shop.rating.toFixed(1)}</span> ${shop.reviews} reviews</p>
       <div class="actions">
         <button type="button" id="copy-address">Copy address</button>
         <a class="ghost" href="tel:${shop.tel}">${escapeHtml(shop.phone)}</a>
       </div>
       <ul class="facts">
         <li><span class="icon icon-pin" aria-hidden="true"></span> ${escapeHtml(shop.address)}<br>${escapeHtml(shop.city)}</li>
-        ${serviceBits}
+        ${shop.services.includes("pickup") ? `<li><span class="icon icon-bag" aria-hidden="true"></span> Pickup</li>` : ""}
+        ${shop.services.includes("delivery") ? `<li><span class="icon icon-truck" aria-hidden="true"></span> Delivery</li>` : ""}
       </ul>
       ${shop.deal ? `<div class="deal-box">${escapeHtml(shop.deal)}</div>` : ""}
       <p class="blurb">${escapeHtml(shop.blurb)}</p>
+      <div class="tabs">
+        ${cats.map((cat) => `<button type="button" data-cat="${escapeHtml(cat)}" aria-pressed="${cat === state.cat}">${escapeHtml(cat)}</button>`).join("")}
+      </div>
       <section class="menu">
         ${menu}
         <h3>Hours</h3>
-        ${hoursTable(shop)}
+        <div class="hours">${hoursTable(shop)}</div>
       </section>
+      <p class="menu-note">Sample shelf prices. Not a place to order.</p>
     </div>
   `;
+  if (state.highlight) panel.querySelector(".is-hit")?.scrollIntoView({ block: "nearest" });
 }
 
-const RIVER = [
-  [39.80, -105.022], [39.775, -105.012], [39.758, -104.999], [39.742, -105.002],
-  [39.722, -105.012], [39.70, -105.016], [39.678, -105.004],
-];
-const ROADS = [
-  [[39.80, -105.002], [39.77, -104.997], [39.74, -104.995], [39.70, -104.990], [39.67, -104.988]],
-  [[39.785, -105.07], [39.778, -104.93]],
-];
-const STREETS = [
-  [[39.740, -105.07], [39.740, -104.93]],
-  [[39.725, -105.07], [39.725, -104.93]],
-  [[39.711, -105.07], [39.711, -104.93]],
-  [[39.678, -105.07], [39.678, -104.93]],
-  [[39.80, -104.987], [39.67, -104.987]],
-  [[39.80, -105.025], [39.67, -105.025]],
-  [[39.80, -105.053], [39.67, -105.053]],
-  [[39.80, -104.940], [39.67, -104.940]],
-  [[39.754, -105.016], [39.748, -105.004], [39.735, -104.990], [39.720, -104.976]],
-];
-const PLACES = [
-  ["RiNo", 39.769, -104.978],
-  ["LoDo", 39.756, -105.004],
-  ["Five Points", 39.760, -104.972],
-  ["Capitol Hill", 39.731, -104.974],
-  ["Highland", 39.766, -105.018],
-  ["Berkeley", 39.778, -105.044],
-  ["Sloan's Lake", 39.751, -105.050],
-  ["Cherry Creek", 39.716, -104.950],
-  ["Congress Park", 39.737, -104.945],
-  ["Wash Park", 39.698, -104.966],
-  ["Baker", 39.718, -104.998],
-  ["S Broadway", 39.688, -104.982],
-];
-
-const mapState = { frame: null };
+const mapState = { frame: null, built: false };
 
 function svgSize() {
   const rect = $("map").getBoundingClientRect();
-  if (rect.width < 20 || rect.height < 20) return { w: 800, h: 900, fallback: true };
-  return { w: rect.width, h: rect.height, fallback: false };
+  if (rect.width < 20 || rect.height < 20) return null;
+  return { w: rect.width, h: rect.height };
+}
+
+function worldXY(lat, lng) {
+  return [(lng - WEST0) * COS, NORTH0 - lat];
 }
 
 function frameFor(points, w, h) {
@@ -361,9 +410,9 @@ function frameFor(points, w, h) {
   const midLat = (Math.max(...lats) + Math.min(...lats)) / 2;
   const midLng = (Math.max(...lngs) + Math.min(...lngs)) / 2;
   const cos = Math.cos((midLat * Math.PI) / 180);
-  let latSpan = Math.max(0.045, (Math.max(...lats) - Math.min(...lats)) * 1.8);
+  let latSpan = Math.max(0.05, (Math.max(...lats) - Math.min(...lats)) * 1.7);
   let lngSpan = (latSpan * (w / h)) / cos;
-  const needLng = Math.max(0.05, (Math.max(...lngs) - Math.min(...lngs)) * 1.8);
+  const needLng = Math.max(0.06, (Math.max(...lngs) - Math.min(...lngs)) * 1.7);
   if (lngSpan < needLng) {
     lngSpan = needLng;
     latSpan = lngSpan * cos * (h / w);
@@ -376,24 +425,11 @@ function frameFor(points, w, h) {
   };
 }
 
-function project(lat, lng, frame, w, h) {
-  return [
-    ((lng - frame.west) / (frame.east - frame.west)) * w,
-    ((frame.north - lat) / (frame.north - frame.south)) * h,
-  ];
-}
-
-function pathOf(points, frame, w, h) {
-  return points.map(([lat, lng]) => project(lat, lng, frame, w, h).map((n) => n.toFixed(1)).join(",")).join(" ");
-}
-
 function clampFrame(frame) {
   const midLat = (frame.north + frame.south) / 2;
   const midLng = (frame.east + frame.west) / 2;
-  let latSpan = frame.north - frame.south;
-  let lngSpan = frame.east - frame.west;
-  latSpan = Math.min(0.5, Math.max(0.02, latSpan));
-  lngSpan = Math.min(0.7, Math.max(0.02, lngSpan));
+  let latSpan = Math.min(0.45, Math.max(0.012, frame.north - frame.south));
+  let lngSpan = Math.min(0.6, Math.max(0.012, frame.east - frame.west));
   return {
     north: midLat + latSpan / 2,
     south: midLat - latSpan / 2,
@@ -426,79 +462,152 @@ function panFrame(frame, dx, dy, w, h) {
   };
 }
 
-function renderMap(shops) {
-  const svg = $("map");
-  const { w, h } = svgSize();
+function screenXY(lat, lng, frame, w, h) {
+  const [x, y] = worldXY(lat, lng);
+  const [x0, y0] = worldXY(frame.north, frame.west);
+  const [x1, y1] = worldXY(frame.south, frame.east);
+  return [((x - x0) / (x1 - x0)) * w, ((y - y0) / (y1 - y0)) * h];
+}
+
+function worldPoints(packed) {
+  let out = "";
+  for (const pair of packed.split(" ")) {
+    const split = pair.indexOf(",");
+    const lng = Number(pair.slice(0, split));
+    const lat = Number(pair.slice(split + 1));
+    const [x, y] = worldXY(lat, lng);
+    out += `${x.toFixed(6)},${y.toFixed(6)} `;
+  }
+  return out.trim();
+}
+
+function poly(lines, cls, close) {
+  const tag = close ? "polygon" : "polyline";
+  return lines.map((packed) => `<${tag} class="${cls}" points="${worldPoints(packed)}"></${tag}>`).join("");
+}
+
+function buildBasemap() {
+  if (mapState.built) return;
+  $("basemap").innerHTML = [
+    poly(GEO.park || [], "park", true),
+    poly(GEO.lake || [], "lake", true),
+    poly(GEO.river || [], "river", false),
+    poly(GEO.e || [], "road-e", false),
+    poly(GEO.d || [], "road-d", false),
+    poly(GEO.c || [], "case-c", false),
+    poly(GEO.b || [], "case-b", false),
+    poly(GEO.a || [], "case-a", false),
+    poly(GEO.c || [], "road-c", false),
+    poly(GEO.b || [], "road-b", false),
+    poly(GEO.a || [], "road-a", false),
+  ].join("");
+  mapState.built = true;
+}
+
+function renderMap(shops, hits) {
+  const size = svgSize();
+  if (!size) return;
+  const { w, h } = size;
   if (!mapState.frame) mapState.frame = frameFor(shops.length ? shops : SHOPS, w, h);
+  buildBasemap();
   const frame = mapState.frame;
-  svg.setAttribute("viewBox", `0 0 ${w.toFixed(1)} ${h.toFixed(1)}`);
-  const grid = [];
-  for (let lat = Math.ceil(frame.south * 50) / 50; lat < frame.north; lat += 0.02) {
-    grid.push([[lat, frame.west], [lat, frame.east]]);
+  const box = (() => {
+    const [x0, y0] = worldXY(frame.north, frame.west);
+    const [x1, y1] = worldXY(frame.south, frame.east);
+    return `${x0} ${y0} ${x1 - x0} ${y1 - y0}`;
+  })();
+  $("basemap").setAttribute("viewBox", box);
+  const pinsSvg = $("map");
+  pinsSvg.setAttribute("viewBox", `0 0 ${w.toFixed(1)} ${h.toFixed(1)}`);
+  const cheapest = new Map();
+  for (const hit of hits) {
+    const prev = cheapest.get(hit.shop.id);
+    if (prev == null || hit.item.price < prev) cheapest.set(hit.shop.id, hit.item.price);
   }
-  for (let lng = Math.ceil(frame.west * 50) / 50; lng < frame.east; lng += 0.02) {
-    grid.push([[frame.south, lng], [frame.north, lng]]);
-  }
+  const showPlaces = frame.north - frame.south > 0.06;
+  const places = showPlaces ? PLACES.map(([name, lat, lng]) => {
+    const [x, y] = screenXY(lat, lng, frame, w, h);
+    return `<text class="map-place" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${escapeHtml(name)}</text>`;
+  }).join("") : "";
   const pins = shops.map((shop) => {
-    const [x, y] = project(shop.lat, shop.lng, frame, w, h);
+    const [x, y] = screenXY(shop.lat, shop.lng, frame, w, h);
     const active = shop.id === state.selected;
-    const size = active ? 14 : 10;
+    const price = cheapest.get(shop.id);
     return `
       <g class="map-pin${active ? " is-active" : ""}" data-id="${shop.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-        <rect x="-16" y="-16" width="32" height="32" fill="transparent"></rect>
-        <rect class="mark" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"></rect>
-        <text class="map-name" x="12" y="4">${escapeHtml(shop.name)}</text>
+        <circle class="mark" r="${active ? 8 : 6}"></circle>
+        ${price != null ? `<text class="map-price" x="12" y="-2">${money(price)}</text>` : ""}
+        <text class="map-name" x="12" y="${price != null ? 12 : 4}">${escapeHtml(shop.name)}</text>
       </g>`;
   }).join("");
   const you = state.located && miles(CITY.center, state.origin) < 40
     ? (() => {
-      const [x, y] = project(state.origin.lat, state.origin.lng, frame, w, h);
+      const [x, y] = screenXY(state.origin.lat, state.origin.lng, frame, w, h);
       return `<circle class="map-you" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"></circle>`;
     })()
     : "";
-  svg.innerHTML = `
-    <rect width="${w}" height="${h}" fill="#e4e1d8"></rect>
-    ${grid.map((line) => `<polyline class="map-grid" points="${pathOf(line, frame, w, h)}"></polyline>`).join("")}
-    <polyline class="map-river" points="${pathOf(RIVER, frame, w, h)}"></polyline>
-    ${ROADS.map((line) => `<polyline class="map-road" points="${pathOf(line, frame, w, h)}"></polyline>`).join("")}
-    ${STREETS.map((line) => `<polyline class="map-street" points="${pathOf(line, frame, w, h)}"></polyline>`).join("")}
-    ${PLACES.map(([name, lat, lng]) => {
-      const [x, y] = project(lat, lng, frame, w, h);
-      return `<text class="map-place" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${escapeHtml(name)}</text>`;
-    }).join("")}
-    ${you}
-    ${pins}
-  `;
+  pinsSvg.innerHTML = `${places}${you}${pins}`;
+}
+
+function shopsForMap(pane, hits, shops) {
+  if (pane !== "prices") return shops;
+  const ids = new Set(hits.map((hit) => hit.shop.id));
+  return SHOPS.filter((shop) => ids.has(shop.id));
 }
 
 function render() {
+  const hits = priceHits();
   const shops = visibleShops();
-  if (state.selected && !shops.some((shop) => shop.id === state.selected)) state.selected = "";
+  const pane = renderPane(hits, shops);
+  const mapped = shopsForMap(pane, hits, shops);
+  if (state.selected && pane === "shops" && !shops.some((shop) => shop.id === state.selected)) state.selected = "";
   if (state.refit) {
-    const { w, h } = svgSize();
-    const spots = shops.length ? shops : SHOPS;
-    mapState.frame = frameFor(state.located && miles(CITY.center, state.origin) < 40 ? [...spots, state.origin] : spots, w, h);
+    const size = svgSize();
+    if (size) {
+      const spots = mapped.length ? mapped : SHOPS;
+      const extra = state.located && miles(CITY.center, state.origin) < 40 ? [...spots, state.origin] : spots;
+      mapState.frame = frameFor(extra, size.w, size.h);
+    }
     state.refit = false;
   }
-  renderList(shops);
   renderDetail();
-  renderMap(shops);
+  renderMap(mapped, pane === "prices" ? hits : []);
 }
 
-function select(id, { push = true } = {}) {
+function ensureVisible(shop) {
+  const frame = mapState.frame;
+  if (!frame || !shop) return;
+  const padLat = (frame.north - frame.south) * 0.18;
+  const padLng = (frame.east - frame.west) * 0.18;
+  if (shop.lat > frame.south + padLat && shop.lat < frame.north - padLat && shop.lng > frame.west + padLng && shop.lng < frame.east - padLng) return;
+  const latSpan = frame.north - frame.south;
+  const lngSpan = frame.east - frame.west;
+  mapState.frame = {
+    north: shop.lat + latSpan / 2,
+    south: shop.lat - latSpan / 2,
+    west: shop.lng - lngSpan / 2,
+    east: shop.lng + lngSpan / 2,
+  };
+}
+
+function select(id, extra = {}) {
   state.selected = id || "";
+  state.cat = extra.cat || "All";
+  state.highlight = extra.name || "";
   const next = state.selected ? `#${state.selected}` : location.pathname + location.search;
-  if (push) history.pushState({ id: state.selected }, "", next);
+  if (extra.push !== false) history.pushState({ id: state.selected }, "", next);
+  const shop = SHOPS.find((item) => item.id === state.selected);
+  ensureVisible(shop);
   render();
-  if (state.selected) {
-    const card = document.querySelector(`.card[data-id="${CSS.escape(state.selected)}"]`);
-    card?.scrollIntoView({ block: "nearest" });
+  if (state.selected && !extra.name) {
+    document.querySelector(`.card[data-id="${CSS.escape(state.selected)}"]`)?.scrollIntoView({ block: "nearest" });
   }
 }
 
 function clearSearch() {
   state.query = "";
   state.filters.clear();
+  state.pane = "auto";
   state.refit = true;
   $("q").value = "";
   renderFilters();
@@ -532,6 +641,7 @@ function locate() {
 function bind() {
   $("q").addEventListener("input", (event) => {
     state.query = event.target.value;
+    state.pane = "auto";
     state.refit = true;
     render();
   });
@@ -550,16 +660,38 @@ function bind() {
     state.sort = event.target.value;
     render();
   });
+  $("pane").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-pane]");
+    if (!button) return;
+    state.pane = button.dataset.pane;
+    state.refit = true;
+    render();
+  });
   $("cards").addEventListener("click", (event) => {
     if (event.target.closest("#clear")) {
       clearSearch();
+      return;
+    }
+    const hit = event.target.closest(".hit");
+    if (hit) {
+      select(hit.dataset.id, { cat: hit.dataset.cat, name: hit.dataset.name });
       return;
     }
     const card = event.target.closest("[data-id]");
     if (card) select(card.dataset.id);
   });
   $("detail").addEventListener("click", async (event) => {
-    if (event.target.closest("#close-detail")) select("");
+    const tab = event.target.closest("[data-cat]");
+    if (tab) {
+      state.cat = tab.dataset.cat;
+      state.highlight = "";
+      renderDetail();
+      return;
+    }
+    if (event.target.closest("#close-detail")) {
+      select("");
+      return;
+    }
     if (!event.target.closest("#copy-address")) return;
     const shop = SHOPS.find((item) => item.id === state.selected);
     if (!shop) return;
@@ -589,6 +721,8 @@ function bind() {
   });
   window.addEventListener("popstate", () => {
     state.selected = location.hash.replace("#", "");
+    state.cat = "All";
+    state.highlight = "";
     render();
   });
   const svg = $("map");
@@ -612,7 +746,10 @@ function bind() {
     mapState.frame = panFrame(mapState.frame, dx, dy, rect.width, rect.height);
     drag.x = event.clientX;
     drag.y = event.clientY;
-    renderMap(visibleShops());
+    const hits = priceHits();
+    const pane = activePane(hits);
+    const mapped = shopsForMap(pane, hits, visibleShops());
+    renderMap(mapped, pane === "prices" ? hits : []);
   });
   svg.addEventListener("pointerup", () => {
     if (drag && !drag.moved && drag.pin) select(drag.pin);
@@ -624,28 +761,47 @@ function bind() {
     const rect = svg.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
-    mapState.frame = zoomFrame(mapState.frame, event.deltaY > 0 ? 1.16 : 0.86, x, y);
-    renderMap(visibleShops());
+    mapState.frame = zoomFrame(mapState.frame, event.deltaY > 0 ? 1.18 : 0.84, x, y);
+    const hits = priceHits();
+    const pane = activePane(hits);
+    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
   }, { passive: false });
   $("zoom-in").addEventListener("click", () => {
     if (!mapState.frame) return;
-    mapState.frame = zoomFrame(mapState.frame, 0.8, 0.5, 0.5);
-    renderMap(visibleShops());
+    mapState.frame = zoomFrame(mapState.frame, 0.75, 0.5, 0.5);
+    const hits = priceHits();
+    const pane = activePane(hits);
+    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
   });
   $("zoom-out").addEventListener("click", () => {
     if (!mapState.frame) return;
-    mapState.frame = zoomFrame(mapState.frame, 1.25, 0.5, 0.5);
-    renderMap(visibleShops());
+    mapState.frame = zoomFrame(mapState.frame, 1.33, 0.5, 0.5);
+    const hits = priceHits();
+    const pane = activePane(hits);
+    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
   });
-  window.addEventListener("resize", () => renderMap(visibleShops()));
+  window.addEventListener("resize", () => {
+    const hits = priceHits();
+    const pane = activePane(hits);
+    renderMap(shopsForMap(pane, hits, visibleShops()), pane === "prices" ? hits : []);
+  });
 }
 
 function setMapView(on) {
   document.body.classList.toggle("view-map", on);
-  $("view-toggle").innerHTML = on
-    ? `<span class="icon icon-shop" aria-hidden="true"></span> List`
-    : `<span class="icon icon-pin" aria-hidden="true"></span> Map`;
-  if (on) requestAnimationFrame(() => renderMap(visibleShops()));
+  $("view-toggle").textContent = on ? "List" : "Map";
+  if (on) requestAnimationFrame(() => {
+    const hits = priceHits();
+    const pane = activePane(hits);
+    if (!mapState.frame) state.refit = true;
+    const mapped = shopsForMap(pane, hits, visibleShops());
+    if (state.refit) {
+      const size = svgSize();
+      if (size) mapState.frame = frameFor(mapped.length ? mapped : SHOPS, size.w, size.h);
+      state.refit = false;
+    }
+    renderMap(mapped, pane === "prices" ? hits : []);
+  });
 }
 
 function enter() {

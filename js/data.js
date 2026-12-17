@@ -34,16 +34,23 @@ export const SHOPS = [
     blurb: "They weigh flower at the counter.",
     menu: [
       { cat: "Flower", items: [
-        { name: "High Country", note: "Hybrid · 24%", price: 45 },
-        { name: "River Mint", note: "Sativa · 21%", price: 38 },
-        { name: "Night Soil", note: "Indica · 26%", price: 42 },
+        { name: "High Country", note: "Hybrid · 3.5 g · 24%", price: 45 },
+        { name: "River Mint", note: "Sativa · 3.5 g · 21%", price: 38 },
+        { name: "Night Soil", note: "Indica · 3.5 g · 26%", price: 42 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 40 },
+        { name: "Indica eighth", note: "3.5 g", price: 42 },
       ]},
       { cat: "Pre-rolls", items: [
         { name: "Blake St single", note: "0.5 g · hybrid", price: 8 },
+        { name: "House pre-roll", note: "1 g", price: 9 },
         { name: "Three-pack", note: "1.5 g · mixed", price: 20 },
       ]},
       { cat: "Edibles", items: [
         { name: "Ginger pearls", note: "10 × 5 mg", price: 22 },
+        { name: "Gummies", note: "100 mg", price: 24 },
+      ]},
+      { cat: "Vapes", items: [
+        { name: "Distillate cart", note: "1 g", price: 34 },
       ]},
     ],
   },
@@ -69,13 +76,17 @@ export const SHOPS = [
         { name: "Lantern drops", note: "30 × 10 mg · citrus", price: 36 },
         { name: "Cocoa tile", note: "100 mg · dark", price: 18 },
         { name: "Peach gummies", note: "10 × 5 mg", price: 20 },
+        { name: "Gummies", note: "100 mg", price: 22 },
+        { name: "Chocolate", note: "100 mg", price: 16 },
       ]},
       { cat: "Flower", items: [
-        { name: "Hilltop", note: "Hybrid · 22%", price: 40 },
-        { name: "Paper Cut", note: "Indica · 25%", price: 44 },
+        { name: "Hilltop", note: "Hybrid · 3.5 g · 22%", price: 40 },
+        { name: "Paper Cut", note: "Indica · 3.5 g · 25%", price: 44 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 42 },
       ]},
       { cat: "Vapes", items: [
-        { name: "Half-gram cart", note: "Hybrid", price: 32 },
+        { name: "Half-gram cart", note: "Hybrid · 0.5 g", price: 32 },
+        { name: "Distillate cart", note: "1 g", price: 36 },
       ]},
     ],
   },
@@ -98,18 +109,28 @@ export const SHOPS = [
     blurb: "Downtown. Small-batch jars next to the house stuff.",
     menu: [
       { cat: "Flower", items: [
-        { name: "Union", note: "Hybrid · 23%", price: 48 },
-        { name: "Platte", note: "Sativa · 20%", price: 36 },
+        { name: "Union", note: "Hybrid · 3.5 g · 23%", price: 48 },
+        { name: "Platte", note: "Sativa · 3.5 g · 20%", price: 36 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 44 },
+        { name: "Sativa eighth", note: "3.5 g", price: 38 },
       ]},
       { cat: "Pre-rolls", items: [
+        { name: "Infused pre-roll", note: "0.75 g", price: 16 },
+        { name: "House pre-roll", note: "1 g", price: 10 },
         { name: "Infused single", note: "0.75 g", price: 14 },
       ]},
       { cat: "Vapes", items: [
         { name: "Live resin cart", note: "0.5 g", price: 40 },
         { name: "Disposable", note: "0.3 g · indica", price: 28 },
+        { name: "Distillate cart", note: "1 g", price: 32 },
       ]},
       { cat: "Edibles", items: [
         { name: "Mint tin", note: "20 × 5 mg", price: 24 },
+        { name: "Gummies", note: "100 mg", price: 26 },
+      ]},
+      { cat: "Concentrates", items: [
+        { name: "Rosin", note: "1 g · hybrid", price: 48 },
+        { name: "Cold cure", note: "1 g", price: 42 },
       ]},
     ],
   },
@@ -134,13 +155,16 @@ export const SHOPS = [
       { cat: "Concentrates", items: [
         { name: "Cold cure", note: "1 g · hybrid", price: 48 },
         { name: "Rosin", note: "1 g · indica", price: 55 },
+        { name: "Badder", note: "1 g", price: 46 },
       ]},
       { cat: "Flower", items: [
-        { name: "Tejon", note: "Hybrid · 27%", price: 50 },
-        { name: "Stem Cut", note: "Sativa · 19%", price: 34 },
+        { name: "Tejon", note: "Hybrid · 3.5 g · 27%", price: 50 },
+        { name: "Stem Cut", note: "Sativa · 3.5 g · 19%", price: 34 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 46 },
       ]},
       { cat: "Vapes", items: [
         { name: "Rosin cart", note: "0.5 g", price: 46 },
+        { name: "Live resin cart", note: "0.5 g", price: 44 },
       ]},
     ],
   },
@@ -166,12 +190,19 @@ export const SHOPS = [
         { name: "Budder", note: "1 g", price: 42 },
         { name: "Diamonds", note: "1 g", price: 60 },
         { name: "Sauce", note: "1 g · sativa", price: 50 },
+        { name: "Rosin", note: "1 g", price: 52 },
+        { name: "Cold cure", note: "1 g", price: 45 },
       ]},
       { cat: "Vapes", items: [
         { name: "Stillroom cart", note: "1 g", price: 48 },
+        { name: "Live resin cart", note: "0.5 g", price: 46 },
       ]},
       { cat: "Flower", items: [
-        { name: "Creekbed", note: "Indica · 24%", price: 46 },
+        { name: "Creekbed", note: "Indica · 3.5 g · 24%", price: 46 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 48 },
+      ]},
+      { cat: "Edibles", items: [
+        { name: "Chocolate", note: "100 mg", price: 20 },
       ]},
     ],
   },
@@ -196,16 +227,24 @@ export const SHOPS = [
       { cat: "Pre-rolls", items: [
         { name: "House single", note: "1 g", price: 8 },
         { name: "After-eight single", note: "0.5 g", price: 5 },
+        { name: "House pre-roll", note: "1 g", price: 7 },
+        { name: "Infused pre-roll", note: "0.75 g", price: 12 },
       ]},
       { cat: "Flower", items: [
-        { name: "Welton", note: "Hybrid · 22%", price: 35 },
-        { name: "Marker 13", note: "Indica · 28%", price: 42 },
+        { name: "Welton", note: "Hybrid · 3.5 g · 22%", price: 35 },
+        { name: "Marker 13", note: "Indica · 3.5 g · 28%", price: 42 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 32 },
+        { name: "Indica eighth", note: "3.5 g", price: 36 },
+        { name: "Sativa eighth", note: "3.5 g", price: 30 },
       ]},
       { cat: "Edibles", items: [
         { name: "Cola bottle", note: "100 mg", price: 16 },
+        { name: "Gummies", note: "100 mg", price: 14 },
+        { name: "Chocolate", note: "100 mg", price: 12 },
       ]},
       { cat: "Vapes", items: [
         { name: "Distillate cart", note: "1 g", price: 30 },
+        { name: "Live resin cart", note: "0.5 g", price: 36 },
       ]},
     ],
   },
@@ -228,15 +267,22 @@ export const SHOPS = [
     blurb: "Broadway. The flower list changes a lot.",
     menu: [
       { cat: "Flower", items: [
-        { name: "Juniper", note: "Hybrid · 23%", price: 44 },
-        { name: "Southbound", note: "Sativa · 18%", price: 32 },
-        { name: "Baker's dozen", note: "Indica · 25%", price: 40 },
+        { name: "Juniper", note: "Hybrid · 3.5 g · 23%", price: 44 },
+        { name: "Southbound", note: "Sativa · 3.5 g · 18%", price: 32 },
+        { name: "Baker's dozen", note: "Indica · 3.5 g · 25%", price: 40 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 38 },
+        { name: "Sativa eighth", note: "3.5 g", price: 34 },
       ]},
       { cat: "Pre-rolls", items: [
         { name: "Broadway single", note: "0.5 g", price: 9 },
+        { name: "House pre-roll", note: "1 g", price: 8 },
       ]},
       { cat: "Edibles", items: [
         { name: "Berry squares", note: "10 × 10 mg", price: 26 },
+        { name: "Gummies", note: "100 mg", price: 24 },
+      ]},
+      { cat: "Vapes", items: [
+        { name: "Distillate cart", note: "1 g", price: 33 },
       ]},
     ],
   },
@@ -259,15 +305,19 @@ export const SHOPS = [
     blurb: "Tennyson. More flower than vapes.",
     menu: [
       { cat: "Flower", items: [
-        { name: "Tennyson", note: "Hybrid · 21%", price: 40 },
-        { name: "Clay Pot", note: "Indica · 26%", price: 46 },
+        { name: "Tennyson", note: "Hybrid · 3.5 g · 21%", price: 40 },
+        { name: "Clay Pot", note: "Indica · 3.5 g · 26%", price: 46 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 36 },
+        { name: "Indica eighth", note: "3.5 g", price: 44 },
       ]},
       { cat: "Edibles", items: [
         { name: "Honey stick", note: "50 mg", price: 12 },
         { name: "Cherry lozenge", note: "20 × 2.5 mg", price: 22 },
+        { name: "Gummies", note: "100 mg", price: 20 },
+        { name: "Chocolate", note: "100 mg", price: 18 },
       ]},
       { cat: "Vapes", items: [
-        { name: "Half-gram cart", note: "Indica", price: 30 },
+        { name: "Half-gram cart", note: "Indica · 0.5 g", price: 30 },
       ]},
     ],
   },
@@ -290,12 +340,18 @@ export const SHOPS = [
     blurb: "Daylight hours. Outdoor-grown jars.",
     menu: [
       { cat: "Flower", items: [
-        { name: "Madison Outdoor", note: "Hybrid · 18%", price: 36 },
-        { name: "Sunday Sungrown", note: "Sativa · 17%", price: 34 },
-        { name: "Park Row", note: "Indica · 20%", price: 38 },
+        { name: "Madison Outdoor", note: "Hybrid · 3.5 g · 18%", price: 36 },
+        { name: "Sunday Sungrown", note: "Sativa · 3.5 g · 17%", price: 34 },
+        { name: "Park Row", note: "Indica · 3.5 g · 20%", price: 38 },
+        { name: "Sativa eighth", note: "3.5 g · sungrown", price: 28 },
+        { name: "Hybrid eighth", note: "3.5 g · sungrown", price: 33 },
       ]},
       { cat: "Pre-rolls", items: [
         { name: "Sungrown single", note: "0.75 g", price: 10 },
+        { name: "House pre-roll", note: "1 g", price: 9 },
+      ]},
+      { cat: "Edibles", items: [
+        { name: "Gummies", note: "100 mg", price: 28 },
       ]},
     ],
   },
@@ -320,16 +376,22 @@ export const SHOPS = [
       { cat: "Pre-rolls", items: [
         { name: "Night single", note: "1 g · indica", price: 10 },
         { name: "Two-pack", note: "1 g", price: 16 },
+        { name: "House pre-roll", note: "1 g", price: 8 },
+        { name: "Infused pre-roll", note: "0.75 g", price: 14 },
       ]},
       { cat: "Edibles", items: [
         { name: "Sparkling drink", note: "10 mg", price: 8 },
         { name: "Late tin", note: "10 × 5 mg", price: 18 },
+        { name: "Gummies", note: "100 mg", price: 16 },
+        { name: "Chocolate", note: "100 mg", price: 14 },
       ]},
       { cat: "Flower", items: [
-        { name: "Broadway Lights", note: "Hybrid · 24%", price: 40 },
+        { name: "Broadway Lights", note: "Hybrid · 3.5 g · 24%", price: 40 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 36 },
       ]},
       { cat: "Vapes", items: [
         { name: "Disposable", note: "0.5 g", price: 34 },
+        { name: "Distillate cart", note: "1 g", price: 32 },
       ]},
     ],
   },
@@ -352,17 +414,24 @@ export const SHOPS = [
     blurb: "The price on the board is the price at the register.",
     menu: [
       { cat: "Flower", items: [
-        { name: "Louisiana", note: "Hybrid · 22%", price: 42 },
-        { name: "East Bank", note: "Sativa · 19%", price: 36 },
+        { name: "Louisiana", note: "Hybrid · 3.5 g · 22%", price: 42 },
+        { name: "East Bank", note: "Sativa · 3.5 g · 19%", price: 36 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 39 },
+        { name: "Indica eighth", note: "3.5 g", price: 41 },
       ]},
       { cat: "Edibles", items: [
         { name: "Lemon drops", note: "10 × 10 mg", price: 24 },
+        { name: "Gummies", note: "100 mg", price: 22 },
       ]},
       { cat: "Concentrates", items: [
         { name: "Sugar", note: "1 g", price: 40 },
+        { name: "Rosin", note: "1 g", price: 44 },
+        { name: "Cold cure", note: "1 g", price: 38 },
       ]},
       { cat: "Vapes", items: [
         { name: "Cart", note: "0.5 g · hybrid", price: 32 },
+        { name: "Live resin cart", note: "0.5 g", price: 38 },
+        { name: "Distillate cart", note: "1 g", price: 30 },
       ]},
     ],
   },
@@ -385,18 +454,23 @@ export const SHOPS = [
     blurb: "Medical only. No appointment.",
     menu: [
       { cat: "Flower", items: [
-        { name: "Sheridan", note: "Hybrid · 16%", price: 32 },
-        { name: "Lakebed", note: "Indica · 18%", price: 34 },
+        { name: "Sheridan", note: "Hybrid · 3.5 g · 16%", price: 32 },
+        { name: "Lakebed", note: "Indica · 3.5 g · 18%", price: 34 },
+        { name: "Hybrid eighth", note: "3.5 g", price: 28 },
+        { name: "Indica eighth", note: "3.5 g", price: 30 },
       ]},
       { cat: "Edibles", items: [
         { name: "Low-dose mints", note: "40 × 2.5 mg", price: 28 },
         { name: "Capsules", note: "30 × 10 mg", price: 40 },
+        { name: "Gummies", note: "100 mg", price: 26 },
       ]},
       { cat: "Concentrates", items: [
         { name: "RSO", note: "1 g", price: 45 },
+        { name: "Rosin", note: "1 g", price: 42 },
       ]},
       { cat: "Vapes", items: [
         { name: "Ratio cart", note: "1:1 · 0.5 g", price: 38 },
+        { name: "Distillate cart", note: "1 g", price: 34 },
       ]},
     ],
   },

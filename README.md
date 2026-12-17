@@ -28,4 +28,4 @@ python -m http.server 4173
 
 `js/data.js` holds the city and the shops. Hours are minutes from midnight in `America/Denver`. A close time earlier than the open time means the shop stays open past midnight.
 
-Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). The map is drawn in the page. Nothing here calls an outside service.
+Icons are Ultimate Regular by [Streamline](https://www.streamlinehq.com/icons/streamline-regular). `js/denver.js` is a simplified extract of Denver streets, parks, and water from the US Census TIGER/Line files, baked in once. The page draws that file itself. Nothing here calls an outside service.
